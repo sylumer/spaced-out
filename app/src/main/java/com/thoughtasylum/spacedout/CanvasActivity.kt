@@ -21,6 +21,7 @@ import com.thoughtasylum.spacedout.ui.BottomBar
 import com.thoughtasylum.spacedout.ui.CanvasView
 import com.thoughtasylum.spacedout.ui.Edge
 import com.thoughtasylum.spacedout.ui.EraserPopup
+import com.thoughtasylum.spacedout.ui.ExportPopup
 import com.thoughtasylum.spacedout.ui.LassoBar
 import com.thoughtasylum.spacedout.ui.MorePopup
 import com.thoughtasylum.spacedout.ui.Open
@@ -88,6 +89,7 @@ class CanvasActivity : Activity() {
             val cards = when (k) {
                 Open.PEN -> PenPopup(this, toolbar).cards
                 Open.ERASER -> EraserPopup(this, toolbar).cards
+                Open.EXPORT -> ExportPopup(this, view, prefs, File(path).nameWithoutExtension) { modal.close() }.cards
                 Open.SETTINGS -> SettingsPopup(this, prefs.edge) { e -> prefs.edge = e; modal.close(); relayout() }.cards
             }
             modal.show(anchor, prefs.edge, cards)

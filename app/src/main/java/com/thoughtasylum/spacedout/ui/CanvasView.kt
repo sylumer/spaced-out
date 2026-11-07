@@ -218,6 +218,12 @@ class CanvasView(context: Context, val doc: Document) : View(context) {
 
     fun zoomBy(factor: Float) = setViewport(viewport.zoomAbout(width / 2f, height / 2f, factor))
     fun zoomTo(scale: Float) = setViewport(viewport.zoomTo(width / 2f, height / 2f, scale))
+    fun exportStrokes(area: com.thoughtasylum.spacedout.export.ExportArea): Pair<List<Stroke>, Box> = when (area) {
+        com.thoughtasylum.spacedout.export.ExportArea.ALL -> doc.index.all().let { it to com.thoughtasylum.spacedout.export.Exporter.bounds(it, 48f) }
+        com.thoughtasylum.spacedout.export.ExportArea.VIEW -> viewport.visible(width, height).let { doc.index.query(it) to it }
+        com.thoughtasylum.spacedout.export.ExportArea.SELECTION -> selected().let { it to com.thoughtasylum.spacedout.export.Exporter.bounds(it, 24f) }
+    }
+
     fun fitAll() = setViewport(Viewport.fit(doc.index.bounds(), width, height, FIT_MARGIN))
 
     fun undo() { clearSelection(); if (doc.undo()) refreshLastChange() }

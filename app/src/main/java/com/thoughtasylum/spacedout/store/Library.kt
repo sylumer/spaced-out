@@ -18,6 +18,10 @@ object Library {
     fun root(ctx: Context): File =
         (if (granted(ctx)) File(Environment.getExternalStorageDirectory(), "Document") else fallback(ctx)).apply { mkdirs() }
 
+    /** Where exports go: EXPORT/SpacedOut once access is granted, else the app's own folder. */
+    fun exportDir(ctx: Context): File =
+        (if (granted(ctx)) File(Environment.getExternalStorageDirectory(), "EXPORT/SpacedOut") else File(ctx.getExternalFilesDir(null), "export")).apply { mkdirs() }
+
     /** First free `base + tag(n) + ext` in [dir], n = 1, 2, 3... */
     fun unique(dir: File, base: String, ext: String, tag: (Int) -> String): File {
         var n = 1

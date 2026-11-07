@@ -29,6 +29,13 @@ class Prefs(ctx: Context) {
         get() = sp.getInt("eraserIndex", 1).coerceIn(0, Presets.ERASER_MM.size - 1)
         set(v) = sp.edit().putInt("eraserIndex", v).apply()
 
+    var exportFormat: Int
+        get() = sp.getInt("exportFormat", 0)
+        set(v) = sp.edit().putInt("exportFormat", v).apply()
+    var exportArea: Int
+        get() = sp.getInt("exportArea", 0)
+        set(v) = sp.edit().putInt("exportArea", v).apply()
+
     fun slots(): MutableList<Style> {
         val d = Presets.defaultSlots()
         return MutableList(3) { i ->

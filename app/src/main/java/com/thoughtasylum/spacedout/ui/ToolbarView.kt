@@ -22,7 +22,7 @@ import java.util.Locale
 
 enum class Edge { LEFT, RIGHT, TOP, BOTTOM; val vertical: Boolean get() = this == LEFT || this == RIGHT }
 
-enum class Open { PEN, ERASER, SETTINGS }
+enum class Open { PEN, ERASER, SETTINGS, EXPORT }
 
 class MoreEntry(val icon: Ic, val name: String, val run: () -> Unit)
 
@@ -134,7 +134,7 @@ class ToolbarView(ctx: Context, private val canvas: CanvasView, private val pref
         ),
         listOf(
             Item("Fit", { Ic("ic_full_screen_svg", R.drawable.ic_fit) }) { canvas.fitAll() },
-            Item("Export", { Ic("ic_export_svg", R.drawable.ic_export) }) { Toast.makeText(context, "Export coming soon", Toast.LENGTH_SHORT).show() },
+            Item("Export", { Ic("ic_export_svg", R.drawable.ic_export) }, hint = true) { c -> onOpen?.invoke(Open.EXPORT, c) },
         ),
         listOf(Item("Settings", { Ic("ic_pen_setting_svg", R.drawable.ic_settings) }, hint = true) { c -> onOpen?.invoke(Open.SETTINGS, c) }),
     )

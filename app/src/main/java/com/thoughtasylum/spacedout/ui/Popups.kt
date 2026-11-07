@@ -10,7 +10,14 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
 import android.util.TypedValue
+import android.widget.Toast
+import com.thoughtasylum.spacedout.export.ExportArea
+import com.thoughtasylum.spacedout.export.ExportFormat
+import com.thoughtasylum.spacedout.export.Exporter
+import com.thoughtasylum.spacedout.store.Library
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -329,6 +336,66 @@ class EraserPopup(private val ctx: Context, private val tb: ToolbarView) {
             if (on) { p.strokeWidth = 4 * u; c.drawRoundRect(RectF(2 * u, 2 * u, w - 2 * u, h - 2 * u), 10 * u, 10 * u, p) }
         }
     }
+}
+
+// ---------------------------------------------------------------- export popup
+
+class ExportPopup(private val ctx: Context, private val canvas: CanvasView, private val prefs: Prefs, private val name: String, private val close: () -> Unit) {
+    private val card = Card(ctx)
+    val cards: List<Card> = listOf(card)
+    private val hasSel = canvas.exportStrokes(ExportArea.SELECTION).first.isNotEmpty()
+    private var fmt = ExportFormat.entries.getOrElse(prefs.exportFormat) { ExportFormat.PNG }
+    private var area = ExportArea.entries.getOrElse(prefs.exportArea) { ExportArea.ALL }.let { if (it == ExportArea.SELECTION && !hasSel) ExportArea.ALL else it }
+    init { fill() }
+
+    private fun opt(text: String, on: Boolean, click: () -> Unit) = ctx.label(text, 28f).apply {
+        gravity = Gravity.CENTER; background = ctx.box(on)
+        setPadding(ctx.ui(8f), ctx.ui(22f), ctx.ui(8f), ctx.ui(22f)); setOnClickListener { click() }
+    }
+
+    private fun optRow(items: List<View>) {
+        val r = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        for (v in items) r.addView(v, LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = ctx.ui(6f); rightMargin = ctx.ui(6f) })
+        card.addView(r, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(ctx.ui(40f), 0, ctx.ui(40f), ctx.ui(10f)) })
+    }
+
+    private fun fill() {
+        card.removeAllViews()
+        card.title("Export")
+        card.heading("Format")
+        optRow(ExportFormat.entries.map { f -> opt(f.name, f == fmt) { fmt = f; prefs.exportFormat = f.ordinal; fill() } })
+        card.heading("Area")
+        val areas = listOf(ExportArea.ALL to "Whole canvas", ExportArea.VIEW to "Current view") + if (hasSel) listOf(ExportArea.SELECTION to "Selection") else emptyList()
+        optRow(areas.map { (a, t) -> opt(t, a == area) { area = a; prefs.exportArea = a.ordinal; fill() } })
+        card.rule(true)
+        card.addView(ctx.label("Export", 32f).apply {
+            gravity = Gravity.CENTER; setOnClickListener { run() }
+        }, LinearLayout.LayoutParams(MATCH, ctx.ui(100f)))
+    }
+
+    private fun run() {
+        close()
+        val (strokes, box) = canvas.exportStrokes(area)
+        if (strokes.isEmpty() || box.isEmpty) { Toast.makeText(ctx, "Nothing to export", Toast.LENGTH_SHORT).show(); return }
+        val f = fmt
+        val app = ctx.applicationContext
+        val main = Handler(Looper.getMainLooper())
+        EXEC.execute {
+            val msg = try {
+                val dir = Library.exportDir(app)
+                val out = Exporter.target(dir, name, f.ext)
+                when (f) {
+                    ExportFormat.PNG -> Exporter.png(strokes, box, out)
+                    ExportFormat.PDF -> Exporter.pdf(strokes, box, out)
+                    ExportFormat.SVG -> Exporter.svg(strokes, box, out)
+                }
+                "Saved to " + if (Library.granted(app)) "EXPORT/SpacedOut/${out.name}" else out.absolutePath
+            } catch (e: Throwable) { "Export failed: ${e.message}" }
+            main.post { Toast.makeText(app, msg, Toast.LENGTH_LONG).show() }
+        }
+    }
+
+    private companion object { val EXEC: java.util.concurrent.ExecutorService = java.util.concurrent.Executors.newSingleThreadExecutor() }
 }
 
 // ---------------------------------------------------------------- settings / more
