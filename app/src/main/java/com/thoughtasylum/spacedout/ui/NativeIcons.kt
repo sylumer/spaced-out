@@ -7,26 +7,27 @@ import com.thoughtasylum.spacedout.core.PenType
 
 /** Loads drawables from the device's NOTE app at runtime (never bundled); falls back to our own. */
 object NativeIcons {
-    private const val PKG = "com.ratta.supernote.note"
+    const val PKG = "com.ratta.supernote.note"
+    const val LAUNCHER = "com.ratta.supernote.launcher"
     private val cache = HashMap<String, Drawable.ConstantState?>()
 
-    private fun state(ctx: Context, name: String): Drawable.ConstantState? = cache.getOrPut(name) {
+    private fun state(ctx: Context, name: String, pkg: String = PKG): Drawable.ConstantState? = cache.getOrPut("$pkg/$name") {
         try {
-            val r = ctx.createPackageContext(PKG, 0).resources
-            val id = r.getIdentifier(name, "drawable", PKG)
+            val r = ctx.createPackageContext(pkg, 0).resources
+            val id = r.getIdentifier(name, "drawable", pkg)
             if (id == 0) null else r.getDrawable(id, null)?.constantState
         } catch (e: Exception) { null }
     }
 
-    fun has(ctx: Context, name: String) = state(ctx, name) != null
+    fun has(ctx: Context, name: String, pkg: String = PKG) = state(ctx, name, pkg) != null
 
-    fun get(ctx: Context, name: String, fallback: Int): Drawable =
-        state(ctx, name)?.newDrawable()?.mutate() ?: ctx.getDrawable(fallback)!!.mutate()
+    fun get(ctx: Context, name: String, fallback: Int, pkg: String = PKG): Drawable =
+        state(ctx, name, pkg)?.newDrawable()?.mutate() ?: ctx.getDrawable(fallback)!!.mutate()
 }
 
 /** An icon reference: NOTE resource [name] (or null) plus our own [res] fallback. */
-data class Ic(val name: String?, val res: Int) {
-    fun drawable(ctx: Context): Drawable = if (name == null) ctx.getDrawable(res)!!.mutate() else NativeIcons.get(ctx, name, res)
+data class Ic(val name: String?, val res: Int, val pkg: String = NativeIcons.PKG) {
+    fun drawable(ctx: Context): Drawable = if (name == null) ctx.getDrawable(res)!!.mutate() else NativeIcons.get(ctx, name, res, pkg)
 }
 
 /** Draws [d] fitted inside an s x s square centred at (cx, cy), keeping aspect ratio. */

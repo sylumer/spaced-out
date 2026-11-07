@@ -1,6 +1,7 @@
 package com.thoughtasylum.spacedout
 
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Bundle
@@ -81,6 +82,8 @@ class CanvasActivity : Activity() {
         view.onPasteOffer = { x, y -> pasteBar.showAt(x, y, floats) }
         bottom.onHandle = { toggleCollapsed() }
         toolbar.onCollapse = { toggleCollapsed() }
+        toolbar.onFiles = { showFiles() }
+        bottom.onNameTap { showFiles() }
         toolbar.onOpen = { k, anchor ->
             val cards = when (k) {
                 Open.PEN -> PenPopup(this, toolbar).cards
@@ -190,6 +193,11 @@ class CanvasActivity : Activity() {
         } catch (e: Exception) {
             Log.e(TAG, "saving view state failed", e)
         }
+    }
+
+    private fun showFiles() {
+        startActivity(Intent(this, LibraryActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        finish()
     }
 
     override fun onDestroy() {

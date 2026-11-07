@@ -107,6 +107,8 @@ class ToolbarView(ctx: Context, private val canvas: CanvasView, private val pref
     var onOpen: ((Open, View) -> Unit)? = null
     var onMore: ((List<MoreEntry>, View) -> Unit)? = null
     var onCollapse: (() -> Unit)? = null
+    /** Back to the file list (NOTE has the same entry at the top of its bar). */
+    var onFiles: (() -> Unit)? = null
 
     val slots: MutableList<Style> = prefs.slots()
     var active: Int = prefs.activeSlot
@@ -118,6 +120,7 @@ class ToolbarView(ctx: Context, private val canvas: CanvasView, private val pref
     private var lastLen = -1
 
     private val groups: List<List<Item>> = listOf(
+        listOf(Item("Files", { Ic("ic_to_folder_svg", R.drawable.ic_lib_folder) }) { onFiles?.invoke() }),
         List(3) { pen(it) },
         listOf(
             Item("Eraser", { if (canvas.eraserMode == EraserMode.STROKE) Ic("ic_stroke_eraser_svg", R.drawable.ic_eraser) else Ic("ic_regular_eraser_svg", R.drawable.ic_eraser) }, hint = true, on = { canvas.tool == Tool.ERASER }) { c ->

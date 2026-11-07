@@ -52,6 +52,8 @@ class BottomBar(ctx: Context, private val canvas: CanvasView) : LinearLayout(ctx
 
     fun setZoom(scale: Float) { pct.text = "${(scale * 100).roundToInt()}%" }
     fun setName(s: String) { name.text = s }
+    /** Tapping the canvas name goes back to the file list. */
+    fun onNameTap(f: () -> Unit) { name.setOnClickListener { f() } }
 
     private fun text(ctx: Context, s: String, size: Float) = TextView(ctx).apply {
         text = s; setTextColor(Color.BLACK); typeface = Typeface.DEFAULT_BOLD

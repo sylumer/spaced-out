@@ -10,6 +10,9 @@ import com.thoughtasylum.spacedout.core.Style
 class Prefs(ctx: Context) {
     private val sp = ctx.getSharedPreferences("spacedout_ui", Context.MODE_PRIVATE)
 
+    var lastPath: String?
+        get() = sp.getString("lastPath", null)
+        set(v) = sp.edit().putString("lastPath", v).apply()
     var edge: Edge
         get() = Edge.entries.getOrElse(sp.getInt("edge", 0)) { Edge.LEFT }
         set(v) = sp.edit().putInt("edge", v.ordinal).apply()
