@@ -12,10 +12,32 @@ android {
         applicationId 'com.thoughtasylum.spacedout'
         minSdk 27
         targetSdk 34
-        versionCode 12
-        versionName '0.0.12'
+        versionCode 13
+        versionName '0.1.0'
         ndk { abiFilters 'arm64-v8a' }
     }
+    // Release signing: a properties file outside the repo (storeFile, storePassword, keyAlias, keyPassword).
+    // Locally it sits beside the repo in ../keystores; CI points SPACEDOUT_SIGNING at a file it writes from secrets.
+    def signingProps = new Properties()
+    def signingFile = file(System.getenv('SPACEDOUT_SIGNING') ?: "${rootDir}/../keystores/spaced-out-release.properties")
+    if (signingFile.exists()) signingFile.withInputStream { signingProps.load(it) }
+    signingConfigs {
+        release {
+            if (signingProps.storeFile) {
+                storeFile file(signingProps.storeFile)
+                storePassword signingProps.storePassword
+                keyAlias signingProps.keyAlias
+                keyPassword signingProps.keyPassword
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (signingProps.storeFile) signingConfig signingConfigs.release
+        }
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

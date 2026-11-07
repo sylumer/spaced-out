@@ -1,0 +1,20 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [0.1.0] - Unreleased
+
+### Added
+
+- Infinite canvas: write anywhere.
+- One-finger pan, pinch to zoom, zoom buttons and Fit.
+- Three pen slots: fineliner, ballpoint, fountain, marker and highlighter, in four greys and sizes in mm.
+- Partial and whole-stroke eraser.
+- Lasso to move, resize, rotate, duplicate, copy, cut, delete and paste.
+- Undo and redo.
+- Collapsible toolbar on any edge, in portrait and landscape.
+- Files-style library in your Document folder: folders, rename, duplicate, move and delete.
+- Export to PNG, PDF (vector) and SVG.
+- Autosave: every stroke is saved as you write.

@@ -25,10 +25,5 @@
             android:name=".CanvasActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
-        <activity
-            android:name=".SpikeActivity"
-            android:label="Spike"
-            android:exported="true"
-            android:screenOrientation="portrait" />
     </application>
 </manifest>

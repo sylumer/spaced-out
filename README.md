@@ -2,7 +2,46 @@
 
 An infinite canvas for the Supernote Manta.
 
-Status: Early development — not yet usable.
+Pre-release — not yet published.
+
+## What it does
+
+- Write anywhere on an endless canvas.
+- Pan with one finger, pinch to zoom, use the zoom buttons, or tap Fit.
+- Three pen slots, each choosing from fineliner, ballpoint, fountain, marker or highlighter, in four greys and sizes in millimetres.
+- Partial and whole-stroke eraser.
+- Lasso to move, resize, rotate, duplicate, copy, cut, delete and paste.
+- Undo and redo.
+- Toolbar on any edge, collapsible, in portrait and landscape.
+- Files-style library in your Document folder, with folders, rename, duplicate, move and delete.
+- Export to PNG, PDF (vector) and SVG.
+- Every stroke is saved as you write.
+
+## Designed for the Manta
+
+Spaced Out follows the look of Supernote's own apps. On Supernote devices it uses the system's icons and its built-in handwriting engine for live ink, and falls back to its own rendering elsewhere.
+
+It has no internet permission and collects nothing.
+
+## Install
+
+1. On the Manta, enable **Settings → Security & Privacy → Sideloading**.
+2. Download `spaced-out-vX.Y.Z.apk` from the Releases page (once published), or build it (see [Building](#building)).
+3. Install it over USB:
+
+   ```sh
+   adb install -r spaced-out-vX.Y.Z.apk
+   ```
+
+4. On first launch, tap **Allow file access**. This stores canvases in your Document folder. Without it, canvases live inside the app and are lost when you uninstall it.
+
+**Updating:** install the new APK over the top with `adb install -r`. Never uninstall first.
+
+## Files
+
+Canvases are `.spaced` files, which are SQLite databases. The format is described in [docs/FORMAT.md](docs/FORMAT.md).
+
+Exports are written to `EXPORT/SpacedOut`.
 
 ## Building
 
@@ -21,16 +60,28 @@ cd spaced-out
 ./gradlew :app:assembleDebug
 ```
 
-## Installing
-
-On the Manta, enable Settings → Security & Privacy → Sideloading, then install over USB:
+Run the unit tests:
 
 ```sh
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:testDebugUnitTest
 ```
+
+Release builds are signed when a properties file containing `storeFile`, `storePassword`, `keyAlias` and `keyPassword` is found at `../keystores/spaced-out-release.properties`, or at the path in the `SPACEDOUT_SIGNING` environment variable.
+
+The Release workflow builds and publishes a signed APK when a `v*` tag is pushed. It uses these repository secrets: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`.
+
+## Credits
+
+- [fasteink](https://github.com/mpdairy/fasteink) by mpdairy (MIT), used for direct e-ink updates.
+- MonoPaint and AnimInk, for showing what's possible on e-ink.
+
+## Disclaimer
+
+Spaced Out is an independent project. It is not affiliated with or endorsed by Ratta/Supernote. Supernote is a trademark of its owner.
+
+The app talks to undocumented system services on the device, which firmware updates may change.
 
 ## Licence
 
 Spaced Out is released under the MIT Licence. See [LICENSE](LICENSE).
-
-It includes [fasteink](https://github.com/mpdairy/fasteink) by mpdairy, also MIT licensed.
+</content>
