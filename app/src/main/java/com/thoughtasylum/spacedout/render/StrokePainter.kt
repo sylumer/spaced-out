@@ -10,7 +10,9 @@ import com.thoughtasylum.spacedout.core.Viewport
 
 /** Draws committed strokes onto an Android Canvas through a [Viewport]. */
 object StrokePainter {
-    fun newPaint() = Paint().apply { isAntiAlias = true; style = Paint.Style.STROKE }
+    // No antialiasing: soft edge pixels change value as later segments overlap them, and every grey
+    // change makes the e-ink panel flash that pixel. Hard edges keep overlapping pixels identical.
+    fun newPaint() = Paint().apply { isAntiAlias = false; style = Paint.Style.STROKE }
 
     fun color(gray: Int) = Color.rgb(gray, gray, gray)
 

@@ -1,0 +1,41 @@
+package com.thoughtasylum.spacedout.ui
+
+import android.content.Context
+import com.thoughtasylum.spacedout.core.EraserMode
+import com.thoughtasylum.spacedout.core.PenType
+import com.thoughtasylum.spacedout.core.Presets
+import com.thoughtasylum.spacedout.core.Style
+
+/** Toolbar and tool settings that survive restarts. */
+class Prefs(ctx: Context) {
+    private val sp = ctx.getSharedPreferences("spacedout_ui", Context.MODE_PRIVATE)
+
+    var edge: Edge
+        get() = Edge.entries.getOrElse(sp.getInt("edge", 0)) { Edge.LEFT }
+        set(v) = sp.edit().putInt("edge", v.ordinal).apply()
+    var collapsed: Boolean
+        get() = sp.getBoolean("collapsed", false)
+        set(v) = sp.edit().putBoolean("collapsed", v).apply()
+    var activeSlot: Int
+        get() = sp.getInt("slot", 0).coerceIn(0, 2)
+        set(v) = sp.edit().putInt("slot", v).apply()
+    var eraserMode: EraserMode
+        get() = EraserMode.entries.getOrElse(sp.getInt("eraserMode", 0)) { EraserMode.PARTIAL }
+        set(v) = sp.edit().putInt("eraserMode", v.ordinal).apply()
+    var eraserIndex: Int
+        get() = sp.getInt("eraserIndex", 1).coerceIn(0, Presets.ERASER_MM.size - 1)
+        set(v) = sp.edit().putInt("eraserIndex", v).apply()
+
+    fun slots(): MutableList<Style> {
+        val d = Presets.defaultSlots()
+        return MutableList(3) { i ->
+            if (!sp.contains("pen$i")) d[i]
+            else Style(PenType.entries.firstOrNull { it.id == sp.getInt("pen$i", 0) } ?: d[i].pen,
+                sp.getFloat("w$i", d[i].width), sp.getInt("g$i", d[i].gray))
+        }
+    }
+
+    fun saveSlot(i: Int, s: Style) {
+        sp.edit().putInt("pen$i", s.pen.id).putFloat("w$i", s.width).putInt("g$i", s.gray).apply()
+    }
+}

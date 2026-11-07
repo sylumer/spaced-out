@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Rect
+import android.graphics.Paint
 import android.graphics.RectF
 import android.util.Log
 import android.view.MotionEvent
@@ -19,6 +20,12 @@ import com.thoughtasylum.spacedout.core.Pens
 import com.thoughtasylum.spacedout.core.Stroke
 import com.thoughtasylum.spacedout.core.Style
 import com.thoughtasylum.spacedout.core.Viewport
+import com.thoughtasylum.spacedout.core.Tool
+import com.thoughtasylum.spacedout.core.EraserMode
+import com.thoughtasylum.spacedout.core.Units
+import com.thoughtasylum.spacedout.core.Geometry
+import com.thoughtasylum.spacedout.ink.PenEngine
+import io.github.mpdairy.fasteink.PanelCoordinates
 import com.thoughtasylum.spacedout.render.StrokePainter
 import io.github.mpdairy.fasteink.FastEink
 import io.github.mpdairy.fasteink.Mode
@@ -36,9 +43,126 @@ import io.github.mpdairy.fasteink.Session
 class CanvasView(context: Context, val doc: Document) : View(context) {
     var viewport = Viewport()
         private set
+    /** Pen style used when [tool] is PEN. */
     var style = Style(PenType.BALLPOINT, 4f, Ink.BLACK)
+        set(v) { field = v; syncEngine() }
+    var tool = Tool.PEN
+        set(v) { if (field != v) { field = v; clearSelection(); syncEngine() } }
+
+    /**
+     * Supernote's built-in handwriting engine, when the device has one. While the pen tool is active it
+     * draws live ink itself (clean greys, no trail); we only record the points and keep our bitmap in step.
+     */
+    var engine: PenEngine? = null
+        set(v) { field = v; syncEngine() }
+    /** True while a popup or the activity being in the background means the pen must not ink. */
+    var enginePaused = false
+        set(v) { if (field != v) { field = v; syncEngine() } }
+    private val engineInking get() = engine != null && tool == Tool.PEN && !enginePaused
+
+    /** Pushes the current pen, zoom and no-draw areas to the engine. Cheap; call on any change. */
+    fun syncEngine() {
+        val e = engine ?: return
+        if (live != null) { engineDirty = true; return } // never change the engine mid-stroke
+        val writable = tool == Tool.PEN && !enginePaused && isAttachedToWindow
+        val state = if (!writable) "off" else {
+            val toPanel = PanelCoordinates.fromView(this)
+            val areas = exclusions.map { r -> RectF(r).also { toPanel.mapRect(it) }.let { f -> Rect().also { f.roundOut(it) } } }
+            "${style.pen},${style.width * viewport.scale},${style.gray},$areas".also {
+                if (it != engineState) {
+                    e.setPen(style.pen, style.width * viewport.scale, style.gray)
+                    e.setNoDraw(areas)
+                }
+            }
+        }
+        if (state == engineState) return
+        if (!writable) e.setWritable(false) else e.setWritable(true)
+        engineState = state
+    }
+    private var engineState: String? = null
+    private var engineDirty = false
+
+    /**
+     * Areas where the engine's ink is on the panel but Android's frame hasn't been redrawn yet. Redrawing
+     * them after every stroke made the panel flash (our pixels never exactly match the engine's), so they
+     * are folded into the next redraw that happens anyway.
+     */
+    private val frameStale = Rect()
+
+    /** After our pixels change, bring Android's frame and then the engine's copy of the screen up to date. */
+    private fun engineScreenChanged(r: Rect?) {
+        val e = engine ?: return
+        if (r == null) invalidate() else invalidate(Rect(r).apply { union(frameStale) })
+        frameStale.setEmpty()
+        removeCallbacks(engineSync)
+        postDelayed(engineSync, ENGINE_SYNC_DELAY_MS)
+    }
+    private val engineSync = Runnable { engine?.syncBackground() }
+    var eraserMode = EraserMode.PARTIAL
+    /** Eraser radius in screen pixels (physical size on the panel, whatever the zoom). */
+    var eraserRadius = Units.mm(2.5f)
+
     /** Called whenever the viewport changes (toolbar shows the zoom level). */
     var onViewportChanged: ((Viewport) -> Unit)? = null
+    /** Called after any edit, undo or redo (toolbar updates undo/redo enabled state from [doc]). */
+    var onHistoryChanged: (() -> Unit)? = null
+    /** Selection box in view pixels, or null when the selection is cleared. The lasso action bar sits above it. */
+    var onSelectionChanged: ((Rect?) -> Unit)? = null
+    /** Lasso tool tapped empty canvas while something is copied: offer Paste at view point (x, y). */
+    var onPasteOffer: ((Float, Float) -> Unit)? = null
+
+    /**
+     * View-pixel areas covered by overlays (toolbar, bottom bar). The canvas still renders beneath them,
+     * but never pushes those pixels to the panel directly, so fast ink can't draw over the toolbar.
+     */
+    fun setInkExclusions(rects: List<Rect>) { exclusions = rects.map { Rect(it) }; syncEngine() }
+    private var exclusions: List<Rect> = emptyList()
+
+    val canPaste: Boolean get() = clipboard.isNotEmpty()
+    private var clipboard: List<Stroke> = emptyList()
+
+    fun duplicateSelection() {
+        val sel = selected()
+        if (sel.isEmpty()) return
+        val d = DUPLICATE_OFFSET / viewport.scale
+        clearSelection()
+        val copies = sel.map { it.moved(doc.nextId(), d, d) }
+        doc.apply(Change(emptyList(), copies))
+        select(copies.map { it.id })
+    }
+
+    fun copySelection() { clipboard = selected() }
+
+    fun cutSelection() { copySelection(); deleteSelection() }
+
+    fun deleteSelection() {
+        val sel = selected()
+        if (sel.isEmpty()) return
+        clearSelection()
+        doc.apply(Change(sel, emptyList()))
+        refreshLastChange()
+    }
+
+    /** Pastes the clipboard centred on view point (x, y) and selects it. */
+    fun paste(x: Float, y: Float) {
+        if (clipboard.isEmpty()) return
+        var b = Box.EMPTY
+        for (s in clipboard) b = b.union(s.bounds)
+        val dx = viewport.toWorldX(x) - b.centerX
+        val dy = viewport.toWorldY(y) - b.centerY
+        clearSelection()
+        val added = clipboard.map { it.moved(doc.nextId(), dx, dy) }
+        doc.apply(Change(emptyList(), added))
+        select(added.map { it.id })
+    }
+
+    fun clearSelection() {
+        if (selection.isEmpty()) return
+        val r = selectionScreenRect()
+        selection = emptyList()
+        updateRegion(r)
+        onSelectionChanged?.invoke(null)
+    }
 
     private var bitmap: Bitmap? = null
     private var canvas: Canvas? = null
@@ -61,22 +185,47 @@ class CanvasView(context: Context, val doc: Document) : View(context) {
     private var preview: Viewport? = null
     private var startCx = 0f; private var startCy = 0f; private var startSpan = 0f
 
+    // Strokes hidden from rendering and transient strokes drawn instead, while an eraser or
+    // lasso drag is in progress. Committed to the document as one Change on pen-up.
+    private val hidden = HashSet<Long>()
+    private val extra = ArrayList<Stroke>()
+
+    // Eraser gesture.
+    private var erasing = false
+    private val erasedOriginals = ArrayList<Stroke>()
+    private var eraseLastX = 0f; private var eraseLastY = 0f
+
+    // Lasso.
+    private var selection: List<Long> = emptyList()
+    private var lassoPts: ArrayList<Float>? = null
+    private var lassoDist = 0f
+    private var drag = Drag.NONE
+    private var dragStartX = 0f; private var dragStartY = 0f
+    private val dragMatrix = Matrix()
+    private var dragBox = Box.EMPTY
+    private var lastDragRender = 0L
+    private var dragDirty = Rect()
+    private enum class Drag { NONE, MOVE, SCALE, ROTATE }
+    private var scaleAnchorX = 0f; private var scaleAnchorY = 0f
+
     fun setViewport(vp: Viewport) {
         viewport = vp
-        if (bitmap != null) { renderAll(); invalidate() }
+        if (bitmap != null) { renderAll(); invalidate(); engineScreenChanged(null) }
         onViewportChanged?.invoke(vp)
+        syncEngine() // engine widths are in screen pixels, so they follow the zoom
+        if (selection.isNotEmpty()) onSelectionChanged?.invoke(selectionScreenRect())
     }
 
     fun zoomBy(factor: Float) = setViewport(viewport.zoomAbout(width / 2f, height / 2f, factor))
     fun zoomTo(scale: Float) = setViewport(viewport.zoomTo(width / 2f, height / 2f, scale))
     fun fitAll() = setViewport(Viewport.fit(doc.index.bounds(), width, height, FIT_MARGIN))
 
-    fun undo() { if (doc.undo()) refreshLastChange() }
-    fun redo() { if (doc.redo()) refreshLastChange() }
+    fun undo() { clearSelection(); if (doc.undo()) refreshLastChange() }
+    fun redo() { clearSelection(); if (doc.redo()) refreshLastChange() }
 
     /** Re-renders and presents the area touched by the change just applied (set by [Document.onChange]). */
     private var lastChange: Change? = null
-    fun noteChange(c: Change) { lastChange = c }
+    fun noteChange(c: Change) { lastChange = c; onHistoryChanged?.invoke() }
     private fun refreshLastChange() {
         val c = lastChange ?: return
         var box = Box.EMPTY
@@ -104,7 +253,9 @@ class CanvasView(context: Context, val doc: Document) : View(context) {
 
     private fun closeSession() { session?.close(); session = null }
 
-    override fun onDetachedFromWindow() { closeSession(); super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() { closeSession(); engine?.release(); engineState = null; super.onDetachedFromWindow() }
+
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); post { syncEngine() } }
 
     private fun renderAll() { bitmap?.let { renderRegion(Rect(0, 0, it.width, it.height)) } }
 
@@ -115,7 +266,12 @@ class CanvasView(context: Context, val doc: Document) : View(context) {
         c.drawColor(Color.WHITE)
         val world = Box(viewport.toWorldX(r.left.toFloat()), viewport.toWorldY(r.top.toFloat()),
             viewport.toWorldX(r.right.toFloat()), viewport.toWorldY(r.bottom.toFloat()))
-        StrokePainter.drawAll(c, doc.index.query(world), viewport, paint)
+        var strokes = doc.index.query(world)
+        if (hidden.isNotEmpty() || extra.isNotEmpty()) {
+            strokes = strokes.filter { it.id !in hidden } + extra.filter { it.bounds.intersects(world) }
+        }
+        StrokePainter.drawAll(c, strokes, viewport, paint)
+        drawSelectionOverlay(c)
         c.restore()
     }
 
@@ -125,10 +281,29 @@ class CanvasView(context: Context, val doc: Document) : View(context) {
         if (!r.intersect(0, 0, bmp.width, bmp.height)) return
         val s = session
         if (s == null) { invalidate(r); return }
-        try { s.present(bmp, r) } catch (e: IllegalStateException) { Log.w(TAG, "present failed", e); invalidate(r) }
+        for (part in outsideExclusions(r)) {
+            try { s.present(bmp, part) } catch (e: IllegalStateException) { Log.w(TAG, "present failed", e); invalidate(part) }
+        }
     }
 
-    private fun updateRegion(r: Rect) { if (r.isEmpty) return; renderRegion(r); present(r) }
+    /** [r] minus every exclusion rectangle, as up to a few rectangles. */
+    private fun outsideExclusions(r: Rect): List<Rect> {
+        var parts = listOf(Rect(r))
+        for (x in exclusions) {
+            parts = parts.flatMap { p ->
+                if (!Rect.intersects(p, x)) listOf(p) else buildList {
+                    if (x.top > p.top) add(Rect(p.left, p.top, p.right, x.top))
+                    if (x.bottom < p.bottom) add(Rect(p.left, x.bottom, p.right, p.bottom))
+                    val top = maxOf(p.top, x.top); val bottom = minOf(p.bottom, x.bottom)
+                    if (x.left > p.left) add(Rect(p.left, top, x.left, bottom))
+                    if (x.right < p.right) add(Rect(x.right, top, p.right, bottom))
+                }
+            }
+        }
+        return parts.filter { !it.isEmpty }
+    }
+
+    private fun updateRegion(r: Rect) { if (r.isEmpty) return; renderRegion(r); present(r); engineScreenChanged(r) }
 
     private fun screenRect(b: Box): Rect {
         if (b.isEmpty) return Rect()
@@ -166,10 +341,12 @@ class CanvasView(context: Context, val doc: Document) : View(context) {
     private fun pen(e: MotionEvent): Boolean {
         lastPenAt = e.eventTime
         if (gesture) return true
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) requestUnbufferedDispatch(e)
+        if (tool == Tool.ERASER || e.getToolType(0) == MotionEvent.TOOL_TYPE_ERASER) return eraser(e)
+        if (tool == Tool.LASSO) return lasso(e)
         val c = canvas ?: return false
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                requestUnbufferedDispatch(e)
                 live = ArrayList(256)
                 lastX = e.x; lastY = e.y; lastW = liveWidth(e.pressure)
                 pending.setEmpty()
@@ -182,7 +359,7 @@ class CanvasView(context: Context, val doc: Document) : View(context) {
             }
             MotionEvent.ACTION_CANCEL -> { live = null; renderAll(); invalidate(); return true }
         }
-        flushLive()
+        if (!engineInking) flushLive() else pending.setEmpty()
         if (e.actionMasked == MotionEvent.ACTION_UP) commitLive()
         return true
     }
@@ -208,8 +385,12 @@ class CanvasView(context: Context, val doc: Document) : View(context) {
         val s = session
         if (s == null) { invalidate(pending); pending.setEmpty(); return }
         if (!pending.intersect(0, 0, bmp.width, bmp.height)) { pending.setEmpty(); return }
-        val r = try { s.present(bmp, pending) } catch (e: IllegalStateException) { Log.w(TAG, "present failed", e); Session.PRESENTED }
-        if (r != Session.BUSY) pending.setEmpty() // BUSY: keep the damage and retry on the next sample
+        var busy = false
+        for (part in outsideExclusions(pending)) {
+            val r = try { s.present(bmp, part) } catch (e: IllegalStateException) { Log.w(TAG, "present failed", e); Session.PRESENTED }
+            if (r == Session.BUSY) busy = true
+        }
+        if (!busy) pending.setEmpty() // BUSY: keep the damage and retry on the next sample
     }
 
     private fun commitLive() {
@@ -218,12 +399,19 @@ class CanvasView(context: Context, val doc: Document) : View(context) {
         val stroke = Stroke(doc.nextId(), style, pts.toFloatArray())
         Log.d(TAG, "stroke ${stroke.id}: ${stroke.size} points")
         doc.apply(Change(emptyList(), listOf(stroke)))
-        // Settle: redraw from the model (fountain taper, highlighter beneath ink).
-        updateRegion(screenRect(stroke.bounds))
+        // Settle only when the model draws differently from live ink (fountain taper, highlighter beneath
+        // ink). Live and final ink use the same widths without antialiasing, so for other pens the pixels
+        // already match; re-presenting them would make the panel flash them.
+        // With the engine, its live ink already matches; only the highlighter must move beneath existing ink.
+        val settle = if (engineInking) style.pen == PenType.HIGHLIGHTER
+            else style.pen == PenType.FOUNTAIN || style.pen == PenType.HIGHLIGHTER
+        if (settle) updateRegion(screenRect(stroke.bounds))
+        else if (engineInking) frameStale.union(screenRect(stroke.bounds))
+        if (engineDirty) { engineDirty = false; syncEngine() }
     }
 
     private fun finger(e: MotionEvent): Boolean {
-        if (live != null) return true
+        if (live != null || erasing || lassoPts != null || drag != Drag.NONE) return true
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 // A missed HOVER_EXIT must not lock fingers out forever, so hovering expires too.
@@ -277,6 +465,261 @@ class CanvasView(context: Context, val doc: Document) : View(context) {
         return Triple(sx / n, sy / n, span)
     }
 
+    // ---- Eraser -----------------------------------------------------------------------------
+
+    private fun eraser(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                erasing = true
+                hidden.clear(); extra.clear(); erasedOriginals.clear()
+                eraseLastX = e.x; eraseLastY = e.y
+                eraseAt(e.x, e.y)
+            }
+            MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
+                if (!erasing) return true
+                for (h in 0 until e.historySize) eraseAlong(e.getHistoricalX(h), e.getHistoricalY(h))
+                eraseAlong(e.x, e.y)
+                if (e.actionMasked == MotionEvent.ACTION_UP) commitErase()
+            }
+            MotionEvent.ACTION_CANCEL -> { erasing = false; hidden.clear(); extra.clear(); renderAll(); invalidate() }
+        }
+        return true
+    }
+
+    /** Erases along the segment from the last sample so fast strokes leave no gaps. */
+    private fun eraseAlong(x: Float, y: Float) {
+        val step = maxOf(2f, eraserRadius / 2)
+        val d = Math.hypot((x - eraseLastX).toDouble(), (y - eraseLastY).toDouble()).toFloat()
+        val n = (d / step).toInt()
+        for (i in 1..n) eraseAt(eraseLastX + (x - eraseLastX) * i / (n + 1), eraseLastY + (y - eraseLastY) * i / (n + 1))
+        eraseAt(x, y)
+        eraseLastX = x; eraseLastY = y
+    }
+
+    private fun eraseAt(sx: Float, sy: Float) {
+        val wx = viewport.toWorldX(sx); val wy = viewport.toWorldY(sy)
+        val r = eraserRadius / viewport.scale
+        val probe = Box(wx - r, wy - r, wx + r, wy + r)
+        val candidates = doc.index.query(probe).filter { it.id !in hidden } + extra.filter { it.bounds.intersects(probe) }
+        var dirty = Box.EMPTY
+        for (s in candidates) {
+            if (!Geometry.hits(s, wx, wy, r)) continue
+            val pieces = if (eraserMode == EraserMode.STROKE) emptyList()
+                else Geometry.erase(s, wx, wy, r)?.map { Stroke(doc.nextId(), s.style, it) } ?: continue
+            if (!extra.remove(s)) { hidden += s.id; erasedOriginals += s }
+            extra += pieces
+            dirty = dirty.union(s.bounds)
+        }
+        if (!dirty.isEmpty) updateRegion(screenRect(dirty))
+    }
+
+    private fun commitErase() {
+        erasing = false
+        val removed = ArrayList(erasedOriginals)
+        val added = ArrayList(extra)
+        hidden.clear(); extra.clear(); erasedOriginals.clear()
+        if (removed.isNotEmpty()) doc.apply(Change(removed, added)) // one undo step per eraser stroke
+    }
+
+    // ---- Lasso ------------------------------------------------------------------------------
+
+    private fun selected(): List<Stroke> = selection.mapNotNull { doc.index.get(it) }
+
+    private fun select(ids: List<Long>) {
+        selection = ids
+        val r = selectionScreenRect()
+        updateRegion(r)
+        onSelectionChanged?.invoke(if (ids.isEmpty()) null else r)
+    }
+
+    private fun selectionBox(): Box {
+        if (drag != Drag.NONE) return dragBox
+        var b = Box.EMPTY
+        for (s in selected()) b = b.union(s.bounds)
+        return b
+    }
+
+    /** The selection rectangle in view pixels (box plus padding, not including handles). */
+    private fun selectionFrame(): RectF {
+        val b = selectionBox()
+        if (b.isEmpty) return RectF()
+        return RectF(viewport.toScreenX(b.minX) - BOX_PAD, viewport.toScreenY(b.minY) - BOX_PAD,
+            viewport.toScreenX(b.maxX) + BOX_PAD, viewport.toScreenY(b.maxY) + BOX_PAD)
+    }
+
+    /** Area the selection overlay occupies, including handles. */
+    private fun selectionScreenRect(): Rect {
+        val f = selectionFrame()
+        if (f.isEmpty) return Rect()
+        val r = Rect(); f.roundOut(r); r.inset(-(HANDLE / 2 + 4).toInt(), -(HANDLE / 2 + 4).toInt())
+        return r
+    }
+
+    private val overlayPaint = Paint().apply { color = Color.BLACK; style = Paint.Style.STROKE; strokeWidth = 2f }
+    private val handleFill = Paint().apply { color = Color.WHITE; style = Paint.Style.FILL }
+
+    /** NOTE-style selection: thin box, square corner handles, round rotate handle on the top edge. */
+    private fun drawSelectionOverlay(c: Canvas) {
+        if (selection.isEmpty()) return
+        val f = selectionFrame()
+        if (f.isEmpty) return
+        c.drawRect(f, overlayPaint)
+        val h = HANDLE / 2
+        for ((x, y) in listOf(f.left to f.top, f.right to f.top, f.left to f.bottom, f.right to f.bottom)) {
+            c.drawRect(x - h, y - h, x + h, y + h, handleFill)
+            c.drawRect(x - h, y - h, x + h, y + h, overlayPaint)
+        }
+        c.drawCircle(f.centerX(), f.top, h, handleFill)
+        c.drawCircle(f.centerX(), f.top, h, overlayPaint)
+        c.drawArc(f.centerX() - h / 2, f.top - h / 2, f.centerX() + h / 2, f.top + h / 2, -60f, 300f, false, overlayPaint)
+    }
+
+    private fun lasso(e: MotionEvent): Boolean {
+        val c = canvas ?: return false
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                if (selection.isNotEmpty() && startDrag(e.x, e.y)) return true
+                clearSelection()
+                lassoPts = arrayListOf(e.x, e.y)
+                lassoDist = 0f
+                pending.setEmpty()
+            }
+            MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
+                if (drag != Drag.NONE) {
+                    updateDrag(e.x, e.y, e.actionMasked == MotionEvent.ACTION_UP)
+                    if (e.actionMasked == MotionEvent.ACTION_UP) endDrag()
+                    return true
+                }
+                val pts = lassoPts ?: return true
+                for (h in 0 until e.historySize) lassoAdd(c, pts, e.getHistoricalX(h), e.getHistoricalY(h))
+                lassoAdd(c, pts, e.x, e.y)
+                flushLive()
+                if (e.actionMasked == MotionEvent.ACTION_UP) endLasso(pts, e.x, e.y)
+            }
+            MotionEvent.ACTION_CANCEL -> { lassoPts = null; drag = Drag.NONE; hidden.clear(); extra.clear(); renderAll(); invalidate() }
+        }
+        return true
+    }
+
+    /** Dotted trail like NOTE: draws 8 px dashes with 8 px gaps along the path. */
+    private fun lassoAdd(c: Canvas, pts: ArrayList<Float>, x: Float, y: Float) {
+        val lx = pts[pts.size - 2]; val ly = pts[pts.size - 1]
+        val d = Math.hypot((x - lx).toDouble(), (y - ly).toDouble()).toFloat()
+        if (d < 1f) return
+        if ((lassoDist % 16f) < 8f) {
+            overlayPaint.strokeWidth = 3f
+            c.drawLine(lx, ly, x, y, overlayPaint)
+            overlayPaint.strokeWidth = 2f
+            pending.union(minOf(lx, x).toInt() - 3, minOf(ly, y).toInt() - 3, maxOf(lx, x).toInt() + 4, maxOf(ly, y).toInt() + 4)
+        }
+        lassoDist += d
+        pts.add(x); pts.add(y)
+    }
+
+    private fun endLasso(pts: ArrayList<Float>, x: Float, y: Float) {
+        lassoPts = null
+        var minX = Float.MAX_VALUE; var minY = Float.MAX_VALUE; var maxX = -Float.MAX_VALUE; var maxY = -Float.MAX_VALUE
+        val poly = FloatArray(pts.size)
+        for (i in pts.indices step 2) {
+            minX = minOf(minX, pts[i]); maxX = maxOf(maxX, pts[i]); minY = minOf(minY, pts[i + 1]); maxY = maxOf(maxY, pts[i + 1])
+            poly[i] = viewport.toWorldX(pts[i]); poly[i + 1] = viewport.toWorldY(pts[i + 1])
+        }
+        val trail = Rect(minX.toInt() - 4, minY.toInt() - 4, maxX.toInt() + 5, maxY.toInt() + 5)
+        if (lassoDist < TAP_PATH) {
+            updateRegion(trail)
+            if (canPaste) onPasteOffer?.invoke(x, y)
+            return
+        }
+        val world = Box(viewport.toWorldX(minX), viewport.toWorldY(minY), viewport.toWorldX(maxX), viewport.toWorldY(maxY))
+        val ids = doc.index.query(world).filter { Geometry.lassoed(it, poly) }.map { it.id }
+        updateRegion(trail) // wipe the dotted trail
+        if (ids.isNotEmpty()) select(ids)
+    }
+
+    /** Pen down on a selection: picks move, scale (corner) or rotate (top handle). False if outside. */
+    private fun startDrag(x: Float, y: Float): Boolean {
+        val f = selectionFrame()
+        val h = HANDLE / 2 + 8
+        fun near(px: Float, py: Float) = Math.abs(x - px) <= h && Math.abs(y - py) <= h
+        val corners = listOf(f.left to f.top, f.right to f.top, f.left to f.bottom, f.right to f.bottom)
+        val opposite = listOf(f.right to f.bottom, f.left to f.bottom, f.right to f.top, f.left to f.top)
+        drag = when {
+            near(f.centerX(), f.top) -> Drag.ROTATE
+            corners.indexOfFirst { near(it.first, it.second) }.let { i -> if (i >= 0) { scaleAnchorX = opposite[i].first; scaleAnchorY = opposite[i].second; true } else false } -> Drag.SCALE
+            f.contains(x, y) -> Drag.MOVE
+            else -> Drag.NONE
+        }
+        if (drag == Drag.NONE) return false
+        dragStartX = x; dragStartY = y
+        dragMatrix.reset()
+        dragBox = selectionBox()
+        dragDirty = selectionScreenRect()
+        hidden.clear(); hidden.addAll(selection)
+        extra.clear(); extra.addAll(selected())
+        lastDragRender = 0L
+        onSelectionChanged?.invoke(null) // hide the action bar while dragging
+        return true
+    }
+
+    /** Builds the screen-space transform for the drag, re-renders at most every [DRAG_FRAME_MS]. */
+    private fun updateDrag(x: Float, y: Float, force: Boolean) {
+        dragMatrix.reset()
+        when (drag) {
+            Drag.MOVE -> dragMatrix.setTranslate(x - dragStartX, y - dragStartY)
+            Drag.SCALE -> {
+                val d0 = Math.hypot((dragStartX - scaleAnchorX).toDouble(), (dragStartY - scaleAnchorY).toDouble())
+                val d1 = Math.hypot((x - scaleAnchorX).toDouble(), (y - scaleAnchorY).toDouble())
+                val k = (d1 / maxOf(d0, 1.0)).toFloat().coerceIn(0.05f, 20f)
+                dragMatrix.setScale(k, k, scaleAnchorX, scaleAnchorY)
+            }
+            Drag.ROTATE -> {
+                val f = selectionFrame(); val cx = f.centerX(); val cy = f.centerY()
+                val a0 = Math.atan2((dragStartY - cy).toDouble(), (dragStartX - cx).toDouble())
+                val a1 = Math.atan2((y - cy).toDouble(), (x - cx).toDouble())
+                dragMatrix.setRotate(Math.toDegrees(a1 - a0).toFloat(), cx, cy)
+            }
+            Drag.NONE -> return
+        }
+        val now = System.currentTimeMillis()
+        if (!force && now - lastDragRender < DRAG_FRAME_MS) return
+        lastDragRender = now
+        extra.clear(); extra.addAll(selected().map { transformed(it, it.id, dragMatrix) })
+        val before = dragDirty
+        var b = Box.EMPTY
+        for (s in extra) b = b.union(s.bounds)
+        dragBox = b
+        val after = selectionScreenRect()
+        val dirty = Rect(before).apply { union(after) }
+        dragDirty = after
+        updateRegion(dirty)
+    }
+
+    private fun endDrag() {
+        val originals = selected()
+        val moved = originals.map { transformed(it, doc.nextId(), dragMatrix) }
+        drag = Drag.NONE
+        hidden.clear(); extra.clear()
+        val noOp = dragMatrix.isIdentity
+        if (noOp) { select(selection); return }
+        doc.apply(Change(originals, moved))
+        selection = moved.map { it.id }
+        val r = Rect(dragDirty).apply { union(selectionScreenRect()) }
+        updateRegion(r)
+        onSelectionChanged?.invoke(selectionScreenRect())
+    }
+
+    /** Applies a screen-space matrix to a stroke via world <-> screen; widths scale with the transform. */
+    private fun transformed(s: Stroke, id: Long, m: Matrix): Stroke {
+        val n = s.size
+        val pts = FloatArray(n * 2)
+        for (i in 0 until n) { pts[i * 2] = viewport.toScreenX(s.x(i)); pts[i * 2 + 1] = viewport.toScreenY(s.y(i)) }
+        m.mapPoints(pts)
+        val out = FloatArray(n * 3)
+        for (i in 0 until n) { out[i * 3] = viewport.toWorldX(pts[i * 2]); out[i * 3 + 1] = viewport.toWorldY(pts[i * 2 + 1]); out[i * 3 + 2] = s.p(i) }
+        val k = m.mapRadius(1f)
+        return Stroke(id, s.style.copy(width = s.style.width * k), out)
+    }
+
     /** Draws the whole document into [c] (w x h) fitted with a margin; used for thumbnails. */
     fun renderFitted(c: Canvas, w: Int, h: Int) {
         c.drawColor(Color.WHITE)
@@ -290,5 +733,11 @@ class CanvasView(context: Context, val doc: Document) : View(context) {
         private const val HOVER_EXPIRY_MS = 3000
         private const val PAN_SLOP = 40.0
         private const val FIT_MARGIN = 48f
+        private const val ENGINE_SYNC_DELAY_MS = 120L
+        private const val DUPLICATE_OFFSET = 40f
+        private const val HANDLE = 44f
+        private const val BOX_PAD = 10f
+        private const val DRAG_FRAME_MS = 60
+        private const val TAP_PATH = 24f
     }
 }

@@ -3,24 +3,46 @@ package com.thoughtasylum.spacedout
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.os.Bundle
 import android.util.Log
-import android.widget.Button
-import android.widget.LinearLayout
+import android.view.View
+import android.content.res.Configuration
+import android.graphics.Rect
+import android.view.MotionEvent
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.view.Gravity
 import android.widget.Toast
 import com.thoughtasylum.spacedout.core.Document
 import com.thoughtasylum.spacedout.core.Viewport
 import com.thoughtasylum.spacedout.store.CanvasFile
+import com.thoughtasylum.spacedout.ui.BottomBar
 import com.thoughtasylum.spacedout.ui.CanvasView
+import com.thoughtasylum.spacedout.ui.Edge
+import com.thoughtasylum.spacedout.ui.EraserPopup
+import com.thoughtasylum.spacedout.ui.LassoBar
+import com.thoughtasylum.spacedout.ui.MorePopup
+import com.thoughtasylum.spacedout.ui.Open
+import com.thoughtasylum.spacedout.ui.PasteBar
+import com.thoughtasylum.spacedout.ui.PenPopup
+import com.thoughtasylum.spacedout.ui.PopupLayer
+import com.thoughtasylum.spacedout.ink.PenEngine
+import com.thoughtasylum.spacedout.ui.Prefs
+import com.thoughtasylum.spacedout.ui.SettingsPopup
+import com.thoughtasylum.spacedout.ui.ToolbarView
 import java.io.ByteArrayOutputStream
 import java.io.File
-import kotlin.math.roundToInt
 
 class CanvasActivity : Activity() {
     private lateinit var file: CanvasFile
     private lateinit var view: CanvasView
-    private lateinit var zoomLabel: Button
+    private lateinit var prefs: Prefs
+    private lateinit var toolbar: ToolbarView
+    private lateinit var bottom: BottomBar
+    private lateinit var modal: PopupLayer
+    private lateinit var floats: FrameLayout
+    private lateinit var lassoBar: LassoBar
+    private lateinit var pasteBar: PasteBar
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,30 +62,124 @@ class CanvasActivity : Activity() {
             }
         }
 
-        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setBackgroundColor(Color.WHITE) }
-        fun button(label: String, action: () -> Unit) = Button(this).apply { text = label; setOnClickListener { action() } }.also { bar.addView(it) }
-        button("Back") { finish() }
-        button("Undo") { view.undo() }
-        button("Redo") { view.redo() }
-        button("−") { view.zoomBy(1 / ZOOM_STEP) }
-        zoomLabel = button("100%") { view.zoomTo(1f) }
-        button("+") { view.zoomBy(ZOOM_STEP) }
-        button("Fit") { view.fitAll() }
-        view.onViewportChanged = { zoomLabel.text = "${(it.scale * 100).roundToInt()}%" }
+        prefs = Prefs(this)
+        toolbar = ToolbarView(this, view, prefs)
+        bottom = BottomBar(this, view)
+        bottom.setName(File(path).nameWithoutExtension)
+        modal = PopupLayer(this)
+        modal.onOpenChanged = { open -> view.enginePaused = open || !resumed }
+        view.engine = PenEngine.connect()
+        floats = FrameLayout(this)
+        lassoBar = LassoBar(this, view)
+        pasteBar = PasteBar(this, view)
+        floats.addView(lassoBar, FrameLayout.LayoutParams(WRAP, WRAP))
+        floats.addView(pasteBar, FrameLayout.LayoutParams(WRAP, WRAP))
 
-        setContentView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(bar)
-            addView(view, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-        })
+        view.onViewportChanged = { bottom.setZoom(it.scale) }
+        view.onHistoryChanged = { toolbar.refresh() }
+        view.onSelectionChanged = { lassoBar.showFor(it, view, floats) }
+        view.onPasteOffer = { x, y -> pasteBar.showAt(x, y, floats) }
+        bottom.onHandle = { toggleCollapsed() }
+        toolbar.onCollapse = { toggleCollapsed() }
+        toolbar.onOpen = { k, anchor ->
+            val cards = when (k) {
+                Open.PEN -> PenPopup(this, toolbar).cards
+                Open.ERASER -> EraserPopup(this, toolbar).cards
+                Open.SETTINGS -> SettingsPopup(this, prefs.edge) { e -> prefs.edge = e; modal.close(); relayout() }.cards
+            }
+            modal.show(anchor, prefs.edge, cards)
+        }
+        toolbar.onMore = { entries, anchor -> modal.show(anchor, prefs.edge, MorePopup(this, entries) { modal.close() }.cards) }
+        toolbar.restore()
+
+        val root = FrameLayout(this)
+        root.addView(view, FrameLayout.LayoutParams(MATCH, MATCH))
+        root.addView(toolbar)
+        root.addView(bottom)
+        val onLayout = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateExclusions() }
+        toolbar.addOnLayoutChangeListener(onLayout)
+        bottom.addOnLayoutChangeListener(onLayout)
+        view.addOnLayoutChangeListener(onLayout)
+        root.addView(floats, FrameLayout.LayoutParams(MATCH, MATCH))
+        root.addView(modal, FrameLayout.LayoutParams(MATCH, MATCH))
+        setContentView(root)
+        relayout()
+        bottom.setZoom(view.viewport.scale)
         file.meta(META_VIEWPORT)?.split(",")?.mapNotNull { it.toFloatOrNull() }?.takeIf { it.size == 3 }?.let {
             view.setViewport(Viewport(it[0], it[1], it[2]))
         }
     }
 
+    private fun toggleCollapsed() {
+        prefs.collapsed = !prefs.collapsed
+        modal.close()
+        relayout()
+    }
+
+    /** Floats toolbar and bottom bar over the full-window canvas for the stored edge and collapsed state. */
+    private fun relayout() {
+        val e = prefs.edge
+        val collapsed = prefs.collapsed
+        val bar = (BAR * resources.displayMetrics.density / 1.875f).toInt()
+        toolbar.edge = e
+        toolbar.visibility = if (collapsed) View.GONE else View.VISIBLE
+        bottom.setHandle(
+            when {
+                collapsed -> if (e == Edge.RIGHT) R.drawable.ic_collapse else R.drawable.ic_expand
+                !e.vertical -> R.drawable.ic_collapse
+                else -> null
+            }
+        )
+        val bottomLp = FrameLayout.LayoutParams(MATCH, bar, Gravity.BOTTOM)
+        val tb = when (e) {
+            Edge.LEFT -> FrameLayout.LayoutParams(bar, MATCH, Gravity.START).also { bottomLp.leftMargin = bar }
+            Edge.RIGHT -> FrameLayout.LayoutParams(bar, MATCH, Gravity.END).also { bottomLp.rightMargin = bar }
+            Edge.TOP -> FrameLayout.LayoutParams(MATCH, bar, Gravity.TOP)
+            Edge.BOTTOM -> FrameLayout.LayoutParams(MATCH, bar, Gravity.BOTTOM).also { bottomLp.bottomMargin = bar }
+        }
+        if (collapsed) { bottomLp.leftMargin = 0; bottomLp.rightMargin = 0; bottomLp.bottomMargin = 0 }
+        toolbar.layoutParams = tb
+        bottom.layoutParams = bottomLp
+        updateExclusions()
+    }
+
+    private fun updateExclusions() {
+        val origin = IntArray(2).also { view.getLocationOnScreen(it) }
+        view.setInkExclusions(listOf<View>(toolbar, bottom).filter { it.visibility == View.VISIBLE && it.width > 0 }.map {
+            val l = IntArray(2).also { a -> it.getLocationOnScreen(a) }
+            Rect(l[0] - origin[0], l[1] - origin[1], l[0] - origin[0] + it.width, l[1] - origin[1] + it.height)
+        })
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (::modal.isInitialized) modal.close()
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (::pasteBar.isInitialized && ev.actionMasked == MotionEvent.ACTION_DOWN && pasteBar.visibility == View.VISIBLE) {
+            val r = Rect()
+            pasteBar.getGlobalVisibleRect(r)
+            if (!r.contains(ev.rawX.toInt(), ev.rawY.toInt())) pasteBar.visibility = View.GONE
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    private var resumed = false
+
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+        if (::view.isInitialized) { view.enginePaused = modal.isOpen; view.engine?.setRegal(this, true) }
+    }
+
     override fun onPause() {
         super.onPause()
+        resumed = false
         if (!::view.isInitialized) return
+        view.enginePaused = true
+        view.engine?.release()
+        view.engine?.setRegal(this, false)
         try {
             val vp = view.viewport
             file.setMeta(META_VIEWPORT, "${vp.offsetX},${vp.offsetY},${vp.scale}")
@@ -90,7 +206,9 @@ class CanvasActivity : Activity() {
         const val EXTRA_PATH = "path"
         private const val TAG = "SpacedOut"
         private const val META_VIEWPORT = "viewport"
-        private const val ZOOM_STEP = 1.25f
+        private const val BAR = 115f
+        private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+        private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
         private const val THUMB_W = 360
         private const val THUMB_H = 480
     }
