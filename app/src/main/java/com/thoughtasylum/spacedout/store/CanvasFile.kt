@@ -93,6 +93,8 @@ class CanvasFile private constructor(val file: File, private val db: SQLiteDatab
             try {
                 // Android 9+ silently applies "compatibility WAL"; this also turns that off.
                 db.disableWriteAheadLogging()
+                // Android's default is TRUNCATE, which leaves an empty -journal file beside the canvas.
+                db.rawQuery("PRAGMA journal_mode = DELETE", null).use { it.moveToFirst() }
                 val v = db.version
                 check(v <= FORMAT_VERSION) { "Canvas format $v is newer than supported $FORMAT_VERSION" }
                 if (v == 0) {
