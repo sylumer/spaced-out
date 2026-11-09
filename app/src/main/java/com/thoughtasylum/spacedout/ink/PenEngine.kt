@@ -86,8 +86,10 @@ class PenEngine private constructor(private val binder: IBinder) {
         private const val TAG = "PenEngine"
         private const val SERVICE = "service_myservice"
         private const val DESCRIPTOR = "android.demo.IMyService"
-        // The engine only accepts a fixed list of Supernote app names; it draws for the named app.
-        private const val APP_NAME = "superNoteNote"
+        // The engine only accepts a fixed list of Supernote app names. It re-copies the screen when the
+        // name changes, so we must NOT reuse NOTE's ("superNoteNote"): NOTE would return to a stale copy
+        // of our canvas and paste it into the page on its first stroke. Email is unused on the Manta.
+        private const val APP_NAME = "superNoteEmail"
         private const val CODE_AREAS = 1
         private const val CODE_PEN_INFO = 2
         private const val CODE_SYNC_BACKGROUND = 6

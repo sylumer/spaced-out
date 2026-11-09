@@ -175,6 +175,7 @@ class CanvasActivity : Activity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        handoff.removeCallbacksAndMessages(null)
         if (::view.isInitialized) { view.enginePaused = modal.isOpen; view.engine?.setRegal(this, true) }
     }
 
@@ -185,6 +186,9 @@ class CanvasActivity : Activity() {
         view.enginePaused = true
         view.engine?.release()
         view.engine?.setRegal(this, false)
+        // The engine keeps a copy of the screen and only refreshes it on an app-name change it notices.
+        // Once the next app is showing, make it copy that app's screen, or it may paste our canvas there.
+        view.engine?.let { e -> for (ms in HANDOFF_SYNC_MS) handoff.postDelayed({ e.syncBackground() }, ms) }
         try {
             val vp = view.viewport
             file.setMeta(META_VIEWPORT, "${vp.offsetX},${vp.offsetY},${vp.scale}")
@@ -213,6 +217,8 @@ class CanvasActivity : Activity() {
     }
 
     companion object {
+        private val handoff = android.os.Handler(android.os.Looper.getMainLooper())
+        private val HANDOFF_SYNC_MS = longArrayOf(700, 2000)
         const val EXTRA_PATH = "path"
         private const val TAG = "SpacedOut"
         private const val META_VIEWPORT = "viewport"
