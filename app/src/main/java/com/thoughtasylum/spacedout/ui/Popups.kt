@@ -1,6 +1,7 @@
 package com.thoughtasylum.spacedout.ui
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
@@ -10,7 +11,9 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Environment
 import android.os.Handler
+import java.io.File
 import android.os.Looper
 import android.util.TypedValue
 import android.widget.Toast
@@ -30,7 +33,13 @@ import com.thoughtasylum.spacedout.R
 import com.thoughtasylum.spacedout.core.EraserMode
 import com.thoughtasylum.spacedout.core.PenType
 import com.thoughtasylum.spacedout.core.Presets
+import com.thoughtasylum.spacedout.core.ShapeCategory
+import com.thoughtasylum.spacedout.core.ShapeKind
+import com.thoughtasylum.spacedout.core.outline
 import com.thoughtasylum.spacedout.core.Units
+import com.thoughtasylum.spacedout.render.readSticker
+import com.thoughtasylum.spacedout.render.render
+import com.thoughtasylum.spacedout.render.stickerEntries
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -156,7 +165,7 @@ class PopupLayer(ctx: Context) : FrameLayout(ctx) {
                 Edge.RIGHT -> ax - link - w
                 else -> ax + aw / 2 - w / 2
             }.coerceIn(margin, maxOf(margin, width - w - margin))
-            addView(c, LayoutParams(w, h).apply { leftMargin = x; topMargin = y })
+            addView(c, LayoutParams(w, LayoutParams.WRAP_CONTENT).apply { leftMargin = x; topMargin = y }) // grows if the card refills
             if (i > 0) addLink(false, prevLeft + ui(110f), y - between, between)
             val attach = if (edge == Edge.BOTTOM) cards.size - 1 else 0
             if (i == attach) when (edge) {
@@ -396,6 +405,212 @@ class ExportPopup(private val ctx: Context, private val canvas: CanvasView, priv
     }
 
     private companion object { val EXEC: java.util.concurrent.ExecutorService = java.util.concurrent.Executors.newSingleThreadExecutor() }
+}
+
+// ---------------------------------------------------------------- insert popups
+
+private val IMAGE_EXT = setOf("png", "jpg", "jpeg", "webp")
+
+/** Paged (no scrolling, e-ink) browser of folders and images under /sdcard, in the popup style. */
+class ImagePickerPopup(private val ctx: Context, start: File, private val onPick: (File) -> Unit) {
+    private val card = Card(ctx, 760f)
+    val cards: List<Card> = listOf(card)
+    private val sdRoot = Environment.getExternalStorageDirectory()
+    private var dir = start
+    private var page = 0
+
+    init { fill() }
+
+    private fun fill() {
+        card.removeAllViews()
+        val all = dir.listFiles().orEmpty().filter { !it.name.startsWith(".") }
+        val items = all.filter { it.isDirectory }.sortedBy { it.name.lowercase() } +
+            all.filter { it.isFile && it.extension.lowercase() in IMAGE_EXT }.sortedBy { it.name.lowercase() }
+        val per = 7
+        val pages = maxOf(1, (items.size + per - 1) / per)
+        page = page.coerceIn(0, pages - 1)
+        card.title(if (dir == sdRoot) "Image" else dir.name)
+        for (f in items.drop(page * per).take(per)) {
+            val row = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(ctx.ui(40f), 0, ctx.ui(40f), 0)
+                if (f.isDirectory) addView(ImageView(ctx).apply { setImageDrawable(Ic(null, R.drawable.ic_lib_folder).drawable(ctx)) }, LinearLayout.LayoutParams(ctx.ui(56f), ctx.ui(56f)).apply { rightMargin = ctx.ui(24f) })
+                addView(ctx.label(f.name, 28f, false).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE }, LinearLayout.LayoutParams(0, WRAP, 1f))
+                setOnClickListener { if (f.isDirectory) { dir = f; page = 0; fill() } else onPick(f) }
+            }
+            card.addView(row, LinearLayout.LayoutParams(MATCH, ctx.ui(100f)))
+            card.rule(true)
+        }
+        if (items.isEmpty()) card.addView(ctx.label("No images", 28f, false).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(MATCH, ctx.ui(100f)))
+        val nav = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val s = ctx.ui(90f)
+        nav.addView(smallIcon(ctx, Ic(null, R.drawable.ic_lib_back)) { if (dir != sdRoot) { dir = dir.parentFile ?: sdRoot; page = 0; fill() } }.apply { visibility = if (dir == sdRoot) View.INVISIBLE else View.VISIBLE }, LinearLayout.LayoutParams(s, s))
+        nav.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
+        nav.addView(smallIcon(ctx, Ic(null, R.drawable.ic_lib_prev)) { page--; fill() }.apply { visibility = if (page > 0) View.VISIBLE else View.INVISIBLE }, LinearLayout.LayoutParams(s, s))
+        nav.addView(ctx.label("${page + 1} / $pages", 28f, false), LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = ctx.ui(20f); rightMargin = ctx.ui(20f) })
+        nav.addView(smallIcon(ctx, Ic(null, R.drawable.ic_lib_next)) { page++; fill() }.apply { visibility = if (page < pages - 1) View.VISIBLE else View.INVISIBLE }, LinearLayout.LayoutParams(s, s))
+        nav.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
+        nav.addView(View(ctx), LinearLayout.LayoutParams(s, s))
+        card.addView(nav, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(ctx.ui(20f), ctx.ui(10f), ctx.ui(20f), ctx.ui(10f)) })
+    }
+}
+
+/** Paged (no scrolling, e-ink) sticker browser: list of packs, then a grid of the sticker thumbnails in one pack. */
+class StickerPopup(private val ctx: Context, private val packs: List<File>, private var pack: File?,
+                   private val onPack: (File) -> Unit, private val onPick: (File, String) -> Unit) {
+    private val card = Card(ctx, 760f)
+    val cards: List<Card> = listOf(card)
+    private var names = emptyList<String>()
+    private val thumbs = HashMap<String, Bitmap>()
+    private var page = 0
+
+    init { pack?.let { open(it) } ?: fill() }
+
+    private fun open(p: File) {
+        pack = p; page = 0; thumbs.clear()
+        names = try { stickerEntries(p) } catch (e: Exception) { Toast.makeText(ctx, "Can't open pack", Toast.LENGTH_SHORT).show(); pack = null; emptyList() }
+        if (pack != null) onPack(p)
+        fill()
+    }
+
+    private fun fill() {
+        card.removeAllViews()
+        val p = pack
+        val cols = 3; val per = cols * 4
+        val count = if (p == null) packs.size else names.size
+        val pages = maxOf(1, (count + (if (p == null) 7 else per) - 1) / (if (p == null) 7 else per))
+        page = page.coerceIn(0, pages - 1)
+        card.title(p?.nameWithoutExtension ?: "Sticker")
+        if (p == null) {
+            for (f in packs.drop(page * 7).take(7)) {
+                card.addView(ctx.label(f.nameWithoutExtension, 28f, false).apply {
+                    maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+                    setPadding(ctx.ui(40f), 0, ctx.ui(40f), 0); gravity = Gravity.CENTER_VERTICAL
+                    setOnClickListener { open(f) }
+                }, LinearLayout.LayoutParams(MATCH, ctx.ui(100f)))
+                card.rule(true)
+            }
+            if (packs.isEmpty()) card.addView(ctx.label("No sticker packs", 28f, false).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(MATCH, ctx.ui(100f)))
+        } else {
+            val shown = names.drop(page * per).take(per)
+            for (r in 0 until 4) {
+                val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(ctx.ui(20f), 0, ctx.ui(20f), 0) }
+                for (c in 0 until cols) {
+                    val n = shown.getOrNull(r * cols + c)
+                    val cell = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(ctx.ui(10f), ctx.ui(10f), ctx.ui(10f), ctx.ui(10f)) }
+                    if (n != null) {
+                        val box = ctx.ui(190f)
+                        val iv = ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+                        cell.addView(iv, LinearLayout.LayoutParams(box, box))
+                        cell.addView(ctx.label(n.substringAfterLast('/').removeSuffix(".sticker"), 22f, false).apply {
+                            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE; gravity = Gravity.CENTER
+                        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = ctx.ui(6f) })
+                        cell.setOnClickListener { onPick(p, n) }
+                        thumb(p, n, iv, box)
+                    } else cell.visibility = View.INVISIBLE
+                    row.addView(cell, LinearLayout.LayoutParams(0, WRAP, 1f))
+                }
+                card.addView(row, LinearLayout.LayoutParams(MATCH, WRAP))
+            }
+        }
+        val nav = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val s = ctx.ui(90f)
+        nav.addView(smallIcon(ctx, Ic(null, R.drawable.ic_lib_back)) { pack = null; page = 0; thumbs.clear(); fill() }.apply { visibility = if (p == null) View.INVISIBLE else View.VISIBLE }, LinearLayout.LayoutParams(s, s))
+        nav.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
+        nav.addView(smallIcon(ctx, Ic(null, R.drawable.ic_lib_prev)) { page--; fill() }.apply { visibility = if (page > 0) View.VISIBLE else View.INVISIBLE }, LinearLayout.LayoutParams(s, s))
+        nav.addView(ctx.label("${page + 1} / $pages", 28f, false), LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = ctx.ui(20f); rightMargin = ctx.ui(20f) })
+        nav.addView(smallIcon(ctx, Ic(null, R.drawable.ic_lib_next)) { page++; fill() }.apply { visibility = if (page < pages - 1) View.VISIBLE else View.INVISIBLE }, LinearLayout.LayoutParams(s, s))
+        nav.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
+        nav.addView(View(ctx), LinearLayout.LayoutParams(s, s))
+        card.addView(nav, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(ctx.ui(20f), ctx.ui(10f), ctx.ui(20f), ctx.ui(10f)) })
+    }
+
+    /** Thumbnails are cached per open pack and rendered off the UI thread. */
+    private fun thumb(p: File, name: String, iv: ImageView, box: Int) {
+        thumbs[name]?.let { iv.setImageBitmap(it); return }
+        EXEC.execute {
+            val b = try { readSticker(p, name).let { it.render(box.toFloat() / maxOf(it.width, it.height)) } } catch (e: Exception) { null }
+            if (b != null) iv.post { if (pack == p) { thumbs[name] = b; iv.setImageBitmap(b) } }
+        }
+    }
+
+    private companion object { val EXEC: java.util.concurrent.ExecutorService = java.util.concurrent.Executors.newSingleThreadExecutor() }
+}
+
+// ---------------------------------------------------------------- shapes popup
+
+/** Category toggles on top, a paged grid of that category's shapes below (two stacked cards like the pen popup). */
+class ShapesPopup(private val ctx: Context, private val prefs: Prefs, private val onPick: (ShapeKind) -> Unit) {
+    private val top = Card(ctx, 760f)
+    private val grid = Card(ctx, 760f)
+    val cards: List<Card> = listOf(top, grid)
+    private var cat = prefs.shapeCategory
+    private var page = ShapeKind.entries.filter { it.category == cat }.indexOf(prefs.shape).coerceAtLeast(0) / PER
+
+    init { fill() }
+
+    private fun fill() {
+        top.removeAllViews(); grid.removeAllViews()
+        top.title("Shapes")
+        val tabs = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        for (c in ShapeCategory.entries) {
+            tabs.addView(ctx.label(c.label, 28f).apply {
+                gravity = Gravity.CENTER; background = ctx.box(c == cat)
+                setPadding(0, ctx.ui(24f), 0, ctx.ui(24f))
+                setOnClickListener { cat = c; prefs.shapeCategory = c; page = 0; fill() }
+            }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = ctx.ui(6f); rightMargin = ctx.ui(6f) })
+        }
+        top.addView(tabs, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(ctx.ui(40f), ctx.ui(30f), ctx.ui(40f), ctx.ui(30f)) })
+
+        val kinds = ShapeKind.entries.filter { it.category == cat }
+        val pages = maxOf(1, (kinds.size + PER - 1) / PER)
+        page = page.coerceIn(0, pages - 1)
+        val shown = kinds.drop(page * PER).take(PER)
+        for (r in 0 until PER / COLS) {
+            val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(ctx.ui(20f), 0, ctx.ui(20f), 0) }
+            for (c in 0 until COLS) {
+                val k = shown.getOrNull(r * COLS + c)
+                val cell = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(ctx.ui(10f), ctx.ui(10f), ctx.ui(10f), ctx.ui(10f)) }
+                // Empty cells keep full size (invisible), so every page has the same height.
+                cell.addView(ShapePreview(ctx, k ?: ShapeKind.RECTANGLE), LinearLayout.LayoutParams(ctx.ui(190f), ctx.ui(120f)))
+                cell.addView(ctx.label(k?.label ?: " ", 22f, false).apply { maxLines = 1; gravity = Gravity.CENTER }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = ctx.ui(6f) })
+                if (k != null) {
+                    if (k == prefs.shape) cell.background = ctx.box(true)
+                    cell.setOnClickListener { onPick(k) }
+                } else cell.visibility = View.INVISIBLE
+                row.addView(cell, LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = ctx.ui(6f); rightMargin = ctx.ui(6f); topMargin = ctx.ui(6f) })
+            }
+            grid.addView(row, LinearLayout.LayoutParams(MATCH, WRAP))
+        }
+        val nav = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        val s = ctx.ui(90f)
+        nav.addView(smallIcon(ctx, Ic(null, R.drawable.ic_lib_prev)) { page--; fill() }.apply { visibility = if (page > 0) View.VISIBLE else View.INVISIBLE }, LinearLayout.LayoutParams(s, s))
+        nav.addView(ctx.label("${page + 1} / $pages", 28f, false), LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = ctx.ui(20f); rightMargin = ctx.ui(20f) })
+        nav.addView(smallIcon(ctx, Ic(null, R.drawable.ic_lib_next)) { page++; fill() }.apply { visibility = if (page < pages - 1) View.VISIBLE else View.INVISIBLE }, LinearLayout.LayoutParams(s, s))
+        grid.addView(nav, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(ctx.ui(20f), ctx.ui(10f), ctx.ui(20f), ctx.ui(10f)) })
+    }
+
+    /** The shape drawn black and unfilled, like the grid thumbnails in NOTE. */
+    private class ShapePreview(ctx: Context, private val kind: ShapeKind) : View(ctx) {
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; color = Color.BLACK; strokeWidth = ctx.u(2.5f); strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND
+        }
+        override fun onDraw(c: Canvas) {
+            val l = width * 0.15f; val r = width * 0.85f; val t = height * 0.12f; val b = height * 0.88f
+            // Curves are sampled per mm of world size, so build at 10x and scale down for smooth previews.
+            val k = 10f
+            val shapes = if (kind.isLine) outline(kind, l * k, height / 2f * k, r * k, height / 2f * k) else outline(kind, l * k, t * k, r * k, b * k)
+            c.save(); c.scale(1 / k, 1 / k); p.strokeWidth *= k
+            for (s in shapes) {
+                val path = Path()
+                for (i in 0 until s.size / 3) if (i == 0) path.moveTo(s[0], s[1]) else path.lineTo(s[i * 3], s[i * 3 + 1])
+                c.drawPath(path, p)
+            }
+            p.strokeWidth /= k; c.restore()
+        }
+    }
+
+    private companion object { const val COLS = 3; const val PER = 12 }
 }
 
 // ---------------------------------------------------------------- settings / more

@@ -17,7 +17,9 @@ import com.thoughtasylum.spacedout.core.Document
 import com.thoughtasylum.spacedout.core.Ink
 import com.thoughtasylum.spacedout.core.PenType
 import com.thoughtasylum.spacedout.core.Pens
+import com.thoughtasylum.spacedout.core.ShapeKind
 import com.thoughtasylum.spacedout.core.Stroke
+import com.thoughtasylum.spacedout.core.outline
 import com.thoughtasylum.spacedout.core.Style
 import com.thoughtasylum.spacedout.core.Viewport
 import com.thoughtasylum.spacedout.core.Tool
@@ -46,6 +48,8 @@ class CanvasView(context: Context, val doc: Document) : View(context) {
     /** Pen style used when [tool] is PEN. */
     var style = Style(PenType.BALLPOINT, 4f, Ink.BLACK)
         set(v) { field = v; syncEngine() }
+    /** Shape placed when [tool] is SHAPE. */
+    var shape = ShapeKind.RECTANGLE
     var tool = Tool.PEN
         set(v) { if (field != v) { field = v; clearSelection(); syncEngine() } }
 
@@ -120,6 +124,18 @@ class CanvasView(context: Context, val doc: Document) : View(context) {
 
     val canPaste: Boolean get() = clipboard.isNotEmpty()
     private var clipboard: List<Stroke> = emptyList()
+
+    /** Places an encoded greyscale PNG centred in the view (1 px = 1 world unit, shrunk to 80% of the view) and selects it. */
+    fun insertImage(png: ByteArray, wPx: Int, hPx: Int) {
+        val k = minOf(1f, 0.8f * width / viewport.scale / wPx, 0.8f * height / viewport.scale / hPx)
+        val w = wPx * k; val h = hPx * k
+        val x = viewport.toWorldX(width / 2f) - w / 2; val y = viewport.toWorldY(height / 2f) - h / 2
+        val pts = floatArrayOf(x, y, 0f, x + w, y, 0f, x + w, y + h, 0f, x, y + h, 0f)
+        val img = Stroke(doc.nextId(), Style(PenType.FINELINER, 0f, Ink.BLACK), pts, png)
+        tool = Tool.LASSO // clears the selection, so select after
+        doc.apply(Change(emptyList(), listOf(img)))
+        select(listOf(img.id))
+    }
 
     fun duplicateSelection() {
         val sel = selected()
@@ -237,7 +253,7 @@ class CanvasView(context: Context, val doc: Document) : View(context) {
         var box = Box.EMPTY
         for (s in c.removed) box = box.union(s.bounds)
         for (s in c.added) box = box.union(s.bounds)
-        updateRegion(screenRect(box))
+        updateRegion(screenRect(box), (c.removed + c.added).any { it.isImage })
     }
 
     // ---- Rendering --------------------------------------------------------------------------
@@ -281,15 +297,30 @@ class CanvasView(context: Context, val doc: Document) : View(context) {
         c.restore()
     }
 
-    /** Puts [r] of the bitmap on the panel without an Android redraw when fast e-ink is available. */
+    /**
+     * Puts [r] of the bitmap on the panel without an Android redraw when fast e-ink is available.
+     * A BUSY queue (common after a burst of drag frames) is
+     * retried shortly, otherwise the final frame is lost and the panel keeps showing an old one.
+     */
     private fun present(r: Rect) {
         val bmp = bitmap ?: return
         if (!r.intersect(0, 0, bmp.width, bmp.height)) return
         val s = session
-        if (s == null) { invalidate(r); return }
+        if (s == null || enginePaused) { invalidate(r); return } // paused = popup open or app in background
         for (part in outsideExclusions(r)) {
-            try { s.present(bmp, part) } catch (e: IllegalStateException) { Log.w(TAG, "present failed", e); invalidate(part) }
+            val res = try { s.present(bmp, part) } catch (e: IllegalStateException) { Log.w(TAG, "present failed", e); invalidate(part); Session.PRESENTED }
+            if (res == Session.BUSY) {
+                retryRect.union(part)
+                removeCallbacks(retryPresent); postDelayed(retryPresent, RETRY_MS)
+            }
         }
+    }
+
+    private val retryRect = Rect()
+    private val retryPresent = Runnable {
+        val r = Rect(retryRect)
+        retryRect.setEmpty()
+        if (!r.isEmpty) present(r)
     }
 
     /** [r] minus every exclusion rectangle, as up to a few rectangles. */
@@ -309,7 +340,22 @@ class CanvasView(context: Context, val doc: Document) : View(context) {
         return parts.filter { !it.isEmpty }
     }
 
-    private fun updateRegion(r: Rect) { if (r.isEmpty) return; renderRegion(r); present(r); engineScreenChanged(r) }
+    private fun updateRegion(r: Rect, flash: Boolean = false) {
+        if (r.isEmpty) return
+        renderRegion(r); present(r); engineScreenChanged(r)
+        if (flash) { removeCallbacks(fullRefresh); postDelayed(fullRefresh, FULL_REFRESH_DELAY_MS) }
+    }
+
+    /**
+     * Moved grey images leave ghosts that no mode-7 update clears (Regal waveform). The firmware's own
+     * full-panel refresh (what the system refresh gesture calls: EinkManager.screenRefresh(false, 1)) does.
+     */
+    private val fullRefresh = Runnable {
+        try {
+            val eink = context.getSystemService("eink") ?: return@Runnable
+            eink.javaClass.getMethod("screenRefresh", Boolean::class.javaPrimitiveType, Int::class.javaPrimitiveType).invoke(eink, false, 1)
+        } catch (e: Throwable) { Log.w(TAG, "full refresh failed", e) }
+    }
 
     private fun screenRect(b: Box): Rect {
         if (b.isEmpty) return Rect()
@@ -350,6 +396,7 @@ class CanvasView(context: Context, val doc: Document) : View(context) {
         if (e.actionMasked == MotionEvent.ACTION_DOWN) requestUnbufferedDispatch(e)
         if (tool == Tool.ERASER || e.getToolType(0) == MotionEvent.TOOL_TYPE_ERASER) return eraser(e)
         if (tool == Tool.LASSO) return lasso(e)
+        if (tool == Tool.SHAPE) return shape(e)
         val c = canvas ?: return false
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -417,7 +464,7 @@ class CanvasView(context: Context, val doc: Document) : View(context) {
     }
 
     private fun finger(e: MotionEvent): Boolean {
-        if (live != null || erasing || lassoPts != null || drag != Drag.NONE) return true
+        if (live != null || erasing || shaping || lassoPts != null || drag != Drag.NONE) return true
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 // A missed HOVER_EXIT must not lock fingers out forever, so hovering expires too.
@@ -506,7 +553,7 @@ class CanvasView(context: Context, val doc: Document) : View(context) {
         val wx = viewport.toWorldX(sx); val wy = viewport.toWorldY(sy)
         val r = eraserRadius / viewport.scale
         val probe = Box(wx - r, wy - r, wx + r, wy + r)
-        val candidates = doc.index.query(probe).filter { it.id !in hidden } + extra.filter { it.bounds.intersects(probe) }
+        val candidates = doc.index.query(probe).filter { it.id !in hidden && !it.isImage } + extra.filter { it.bounds.intersects(probe) }
         var dirty = Box.EMPTY
         for (s in candidates) {
             if (!Geometry.hits(s, wx, wy, r)) continue
@@ -525,6 +572,63 @@ class CanvasView(context: Context, val doc: Document) : View(context) {
         val added = ArrayList(extra)
         hidden.clear(); extra.clear(); erasedOriginals.clear()
         if (removed.isNotEmpty()) doc.apply(Change(removed, added)) // one undo step per eraser stroke
+    }
+
+    // ---- Shapes -----------------------------------------------------------------------------
+
+    private var shaping = false
+    private var shapeX = 0f; private var shapeY = 0f
+    private var shapeDirty = Rect()
+
+    private fun shape(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { shaping = true; shapeX = e.x; shapeY = e.y; shapeDirty = Rect(); extra.clear(); lastDragRender = 0L }
+            MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
+                if (!shaping) return true
+                if (e.actionMasked == MotionEvent.ACTION_UP) { commitShape(e.x, e.y); return true }
+                val now = System.currentTimeMillis()
+                if (now - lastDragRender < DRAG_FRAME_MS) return true
+                lastDragRender = now
+                extra.clear(); extra.addAll(shapeStrokes(e.x, e.y, preview = true) { -1L })
+                showShape()
+            }
+            MotionEvent.ACTION_CANCEL -> { shaping = false; extra.clear(); renderAll(); invalidate() }
+        }
+        return true
+    }
+
+    /** The shape dragged from the pen-down point to view point (x, y); a tap places a 15 mm one centred there. */
+    private fun shapeStrokes(x: Float, y: Float, preview: Boolean = false, id: () -> Long): List<Stroke> {
+        var sx = shapeX; var sy = shapeY; var ex = x; var ey = y
+        // Preview always follows the pen; only a finished tap gets the default size.
+        if (!preview && Math.hypot((x - sx).toDouble(), (y - sy).toDouble()) < Units.mm(3f)) {
+            val h = Units.mm(7.5f) // tap places a 15 mm shape
+            ex = sx + h; ey = if (shape.isLine) sy else sy + h
+            sx -= h; sy = if (shape.isLine) sy else sy - h
+        }
+        val st = if (style.pen == PenType.HIGHLIGHTER || style.pen == PenType.MARKER) style else style.copy(pen = PenType.FINELINER)
+        return outline(shape, viewport.toWorldX(sx), viewport.toWorldY(sy), viewport.toWorldX(ex), viewport.toWorldY(ey))
+            .map { Stroke(id(), st, it) }
+    }
+
+    /** Re-renders over the old and new preview bounds. */
+    private fun showShape() {
+        var b = Box.EMPTY
+        for (s in extra) b = b.union(s.bounds)
+        val dirty = Rect(shapeDirty).apply { union(screenRect(b)) }
+        shapeDirty = screenRect(b)
+        updateRegion(dirty)
+    }
+
+    private fun commitShape(x: Float, y: Float) {
+        shaping = false
+        extra.clear()
+        val strokes = shapeStrokes(x, y) { doc.nextId() }
+        doc.apply(Change(emptyList(), strokes)) // one undo step
+        var b = Box.EMPTY
+        for (s in strokes) b = b.union(s.bounds)
+        val r = Rect(shapeDirty).apply { union(screenRect(b)) }
+        updateRegion(r, flash = true) // preview frames leave ghosts only a full refresh clears
     }
 
     // ---- Lasso ------------------------------------------------------------------------------
@@ -710,7 +814,7 @@ class CanvasView(context: Context, val doc: Document) : View(context) {
         doc.apply(Change(originals, moved))
         selection = moved.map { it.id }
         val r = Rect(dragDirty).apply { union(selectionScreenRect()) }
-        updateRegion(r)
+        updateRegion(r, moved.any { it.isImage })
         onSelectionChanged?.invoke(selectionScreenRect())
     }
 
@@ -723,7 +827,7 @@ class CanvasView(context: Context, val doc: Document) : View(context) {
         val out = FloatArray(n * 3)
         for (i in 0 until n) { out[i * 3] = viewport.toWorldX(pts[i * 2]); out[i * 3 + 1] = viewport.toWorldY(pts[i * 2 + 1]); out[i * 3 + 2] = s.p(i) }
         val k = m.mapRadius(1f)
-        return Stroke(id, s.style.copy(width = s.style.width * k), out)
+        return Stroke(id, s.style.copy(width = s.style.width * k), out, s.image)
     }
 
     /** Draws the whole document into [c] (w x h) fitted with a margin; used for thumbnails. */
@@ -745,5 +849,7 @@ class CanvasView(context: Context, val doc: Document) : View(context) {
         private const val BOX_PAD = 10f
         private const val DRAG_FRAME_MS = 60
         private const val TAP_PATH = 24f
+        private const val RETRY_MS = 40L
+        private const val FULL_REFRESH_DELAY_MS = 150L
     }
 }

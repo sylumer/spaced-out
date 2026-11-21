@@ -49,7 +49,9 @@ data class Style(val pen: PenType, val width: Float, val gray: Int)
  * A committed stroke. [points] holds x, y, pressure triples in world units (pressure 0..1).
  * Strokes are immutable; edits produce new strokes with new ids.
  */
-class Stroke(val id: Long, val style: Style, val points: FloatArray) {
+class Stroke(val id: Long, val style: Style, val points: FloatArray, val image: ByteArray? = null) {
+    /** An image is 4 points (corners TL, TR, BR, BL) plus encoded greyscale PNG bytes, shared between copies. */
+    val isImage: Boolean get() = image != null
     val size: Int get() = points.size / 3
     fun x(i: Int) = points[i * 3]
     fun y(i: Int) = points[i * 3 + 1]
@@ -77,7 +79,7 @@ class Stroke(val id: Long, val style: Style, val points: FloatArray) {
     fun moved(newId: Long, dx: Float, dy: Float): Stroke {
         val out = points.copyOf()
         for (i in 0 until size) { out[i * 3] += dx; out[i * 3 + 1] += dy }
-        return Stroke(newId, style, out)
+        return Stroke(newId, style, out, image)
     }
     /** New stroke with id [newId], scaled by [s] about (cx, cy); width scales too. */
     fun scaled(newId: Long, cx: Float, cy: Float, s: Float): Stroke {
@@ -86,6 +88,6 @@ class Stroke(val id: Long, val style: Style, val points: FloatArray) {
             out[i * 3] = cx + (out[i * 3] - cx) * s
             out[i * 3 + 1] = cy + (out[i * 3 + 1] - cy) * s
         }
-        return Stroke(newId, style.copy(width = style.width * s), out)
+        return Stroke(newId, style.copy(width = style.width * s), out, image)
     }
 }

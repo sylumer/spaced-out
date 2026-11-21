@@ -18,3 +18,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Files-style library in your Document folder: folders, rename, duplicate, move and delete.
 - Export to PNG, PDF (vector) and SVG.
 - Autosave: every stroke is saved as you write.
+- Insert images (PNG, JPEG, WebP) from the device, converted to greyscale.
+- Insert stickers from Supernote sticker packs (`.snstk`) in the EXPORT folder.
+- Shapes tool: basic shapes, arrows and flowchart symbols, placed by dragging with the pen.

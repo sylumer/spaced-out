@@ -429,4 +429,17 @@ class DocumentTest {
         doc.load(listOf(stroke(5L, 0f, 0f, 1f, 1f, 0f, 1f), stroke(9L, 0f, 0f, 1f, 1f, 0f, 1f)))
         assertTrue(doc.nextId() > 9L)
     }
+
+    @Test
+    fun movedAndScaledKeepImageAndMoveCorners() {
+        val png = byteArrayOf(1, 2, 3)
+        val img = Stroke(1L, Style(PenType.FINELINER, 0f, Ink.BLACK),
+            floatArrayOf(0f, 0f, 0f, 10f, 0f, 0f, 10f, 5f, 0f, 0f, 5f, 0f), png)
+        val m = img.moved(2L, 3f, 4f)
+        assertTrue(m.isImage && m.image === png)
+        assertEquals(13f, m.x(1), 0f); assertEquals(9f, m.y(2), 0f)
+        val sc = img.scaled(3L, 0f, 0f, 2f)
+        assertTrue(sc.image === png)
+        assertEquals(20f, sc.x(1), 0f); assertEquals(10f, sc.y(2), 0f)
+    }
 }

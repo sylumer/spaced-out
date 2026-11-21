@@ -3,7 +3,13 @@ package com.thoughtasylum.spacedout
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
+import android.os.Environment
 import android.os.Bundle
 import android.util.Log
 import android.view.View
@@ -21,6 +27,11 @@ import com.thoughtasylum.spacedout.ui.BottomBar
 import com.thoughtasylum.spacedout.ui.CanvasView
 import com.thoughtasylum.spacedout.ui.Edge
 import com.thoughtasylum.spacedout.ui.EraserPopup
+import com.thoughtasylum.spacedout.render.findPacks
+import com.thoughtasylum.spacedout.render.readSticker
+import com.thoughtasylum.spacedout.render.render
+import com.thoughtasylum.spacedout.ui.ImagePickerPopup
+import com.thoughtasylum.spacedout.ui.StickerPopup
 import com.thoughtasylum.spacedout.ui.ExportPopup
 import com.thoughtasylum.spacedout.ui.LassoBar
 import com.thoughtasylum.spacedout.ui.MorePopup
@@ -31,6 +42,7 @@ import com.thoughtasylum.spacedout.ui.PopupLayer
 import com.thoughtasylum.spacedout.ink.PenEngine
 import com.thoughtasylum.spacedout.ui.Prefs
 import com.thoughtasylum.spacedout.ui.SettingsPopup
+import com.thoughtasylum.spacedout.ui.ShapesPopup
 import com.thoughtasylum.spacedout.ui.ToolbarView
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -90,6 +102,14 @@ class CanvasActivity : Activity() {
                 Open.PEN -> PenPopup(this, toolbar).cards
                 Open.ERASER -> EraserPopup(this, toolbar).cards
                 Open.EXPORT -> ExportPopup(this, view, prefs, File(path).nameWithoutExtension) { modal.close() }.cards
+                Open.IMAGE -> imagePicker().cards
+                Open.STICKER -> {
+                    val packs = findPacks(File(Environment.getExternalStorageDirectory(), "EXPORT"))
+                    StickerPopup(this, packs, packs.firstOrNull { it.path == prefs.stickerPack }, { prefs.stickerPack = it.path }) { pack, name ->
+                        modal.close(); importSticker(pack, name)
+                    }.cards
+                }
+                Open.SHAPES -> ShapesPopup(this, prefs) { toolbar.setShape(it); modal.close() }.cards
                 Open.SETTINGS -> SettingsPopup(this, prefs.edge) { e -> prefs.edge = e; modal.close(); relayout() }.cards
             }
             modal.show(anchor, prefs.edge, cards)
@@ -113,6 +133,57 @@ class CanvasActivity : Activity() {
         file.meta(META_VIEWPORT)?.split(",")?.mapNotNull { it.toFloatOrNull() }?.takeIf { it.size == 3 }?.let {
             view.setViewport(Viewport(it[0], it[1], it[2]))
         }
+    }
+
+    private fun imagePicker(): ImagePickerPopup {
+        val sd = Environment.getExternalStorageDirectory()
+        val start = prefs.imageDir?.let { File(it) }?.takeIf { it.isDirectory }
+            ?: File(sd, "SCREENSHOT").takeIf { it.isDirectory } ?: sd
+        return ImagePickerPopup(this, start) { f ->
+            modal.close()
+            prefs.imageDir = f.parent
+            importImage(f)
+        }
+    }
+
+    /** Decodes [f] off the UI thread (longest side <= MAX_IMAGE_PX), flattens to greyscale on white, inserts it. */
+    private fun importImage(f: File) {
+        Thread {
+            val out = try {
+                val b = BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { BitmapFactory.decodeFile(f.path, it) }
+                var n = 1
+                while (maxOf(b.outWidth, b.outHeight) / n > MAX_IMAGE_PX) n *= 2
+                val src = BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = n })!!
+                val grey = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+                Canvas(grey).apply {
+                    drawColor(Color.WHITE)
+                    drawBitmap(src, 0f, 0f, Paint().apply { colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) }) })
+                }
+                val png = ByteArrayOutputStream().also { grey.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+                Triple(png, grey.width, grey.height).also { src.recycle(); grey.recycle() }
+            } catch (e: Throwable) { null }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                if (out == null) Toast.makeText(this, "Can't open image", Toast.LENGTH_SHORT).show()
+                else view.insertImage(out.first, out.second, out.third)
+            }
+        }.start()
+    }
+
+    /** Renders the sticker's contours at 2x onto a transparent PNG off the UI thread and inserts it at its native size. */
+    private fun importSticker(pack: File, name: String) {
+        Thread {
+            val out = try {
+                val st = readSticker(pack, name)
+                val bmp = st.render(2f)
+                Triple(ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray(), st.width, st.height).also { bmp.recycle() }
+            } catch (e: Throwable) { null }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                if (out == null) Toast.makeText(this, "Can't open sticker", Toast.LENGTH_SHORT).show()
+                else view.insertImage(out.first, out.second, out.third)
+            }
+        }.start()
     }
 
     private fun toggleCollapsed() {
@@ -225,6 +296,7 @@ class CanvasActivity : Activity() {
         private const val BAR = 115f
         private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
         private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+        private const val MAX_IMAGE_PX = 2400
         private const val THUMB_W = 360
         private const val THUMB_H = 480
     }

@@ -1,6 +1,6 @@
 package com.thoughtasylum.spacedout.core
 
-enum class Tool { PEN, ERASER, LASSO }
+enum class Tool { PEN, ERASER, LASSO, SHAPE }
 
 /** PARTIAL removes only the touched part of a stroke; STROKE removes whole strokes it touches. */
 enum class EraserMode { PARTIAL, STROKE }

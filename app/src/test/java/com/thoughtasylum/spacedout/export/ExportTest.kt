@@ -109,4 +109,18 @@ class ExportTest {
 
         assertEquals("name (3).png", Exporter.target(dir, "name", "png").name)
     }
+
+    private fun fakePng(w: Int, h: Int) = ByteArray(24).also {
+        java.nio.ByteBuffer.wrap(it).putInt(16, w).putInt(20, h)
+    }
+
+    @Test
+    fun svgEmitsImageWithMatrixFromCorners() {
+        // 100x50 px image placed at (10,20), drawn at 200x100 (scale 2), area origin (0,0)
+        val img = Stroke(1L, Style(PenType.FINELINER, 0f, 0),
+            floatArrayOf(10f, 20f, 0f, 210f, 20f, 0f, 210f, 120f, 0f, 10f, 120f, 0f), fakePng(100, 50))
+        val out = Svg.render(listOf(img), Box(0f, 0f, 300f, 300f))
+        assertTrue(out.contains("<image width=\"100\" height=\"50\" href=\"data:image/png;base64,"))
+        assertTrue(out.contains("transform=\"matrix(2 0 0 2 10 20)\""))
+    }
 }

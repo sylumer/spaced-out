@@ -5,7 +5,7 @@ This describes the `.spaced` file format for anyone writing a reader or converte
 ## Overview
 
 - A canvas is one **SQLite 3** database file, with the extension `.spaced`.
-- `PRAGMA user_version` holds the **format version**. The current version is **1**.
+- `PRAGMA user_version` holds the **format version**. The current version is **2**.
 - The file uses SQLite's default rollback journal, not WAL mode, so a canvas is a single
   file with no `-wal` or `-shm` companions. Readers should open it normally; there is no
   special handling needed.
@@ -26,13 +26,14 @@ Keys are chosen by the app. Readers should ignore keys they do not recognise.
 | column  | type              | notes                                              |
 |---------|-------------------|----------------------------------------------------|
 | `id`    | INTEGER PRIMARY KEY | unique item id; also the drawing order           |
-| `kind`  | INTEGER NOT NULL  | item type; `0` = stroke                            |
+| `kind`  | INTEGER NOT NULL  | item type; `0` = stroke, `1` = image              |
 | `pen`   | INTEGER NOT NULL  | pen id (see below); meaningful for strokes         |
 | `width` | REAL NOT NULL     | nominal width, in world units                      |
 | `gray`  | INTEGER NOT NULL  | ink grey level, 0 to 255                           |
 | `points`| BLOB NOT NULL     | point data (see below)                             |
+| `data`  | BLOB              | image items: PNG bytes; NULL for strokes (version 2) |
 
-- **`kind`**: `0` is a stroke. Readers **must skip rows with an unknown kind**. Newer
+- **`kind`**: `0` is a stroke, `1` is an image (version 2). Readers **must skip rows with an unknown kind**. Newer
   versions of the app may add other kinds within the same format version.
 - **`pen`** ids:
 
@@ -48,6 +49,13 @@ Keys are chosen by the app. Readers should ignore keys they do not recognise.
   `0x00` (black), `0x9D` (dark grey), `0xC9` (light grey), `0xFE` (white).
 - **`width`**: the nominal width of the pen, in world units.
 - **Drawing order**: items are drawn in ascending `id`.
+
+#### Images (`kind` 1)
+
+`data` is an encoded greyscale PNG. `points` holds exactly 4 points, the image's corners in
+the order top-left, top-right, bottom-right, bottom-left (pressure 0), so an image can be
+moved, scaled and rotated. `pen`, `width` and `gray` are not meaningful. Images draw beneath
+all strokes, in ascending `id` order.
 
 #### `points` encoding
 
@@ -74,6 +82,10 @@ BLOB length is therefore always a multiple of 12.
 The thumbnail is a PNG preview of the canvas. It may be absent (no row) on a new file.
 
 ## Compatibility
+
+- Version 1 files lack the `data` column. The app upgrades them on open with
+  `ALTER TABLE items ADD COLUMN data BLOB` and sets `user_version` to 2. Version 1 readers
+  should still work on version 2 files that contain no images, but will skip image rows.
 
 - Readers should check `PRAGMA user_version`. A version they do not know about may
   use a different layout.

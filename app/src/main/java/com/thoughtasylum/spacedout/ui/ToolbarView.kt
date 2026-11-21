@@ -15,6 +15,7 @@ import com.thoughtasylum.spacedout.R
 import com.thoughtasylum.spacedout.core.EraserMode
 import com.thoughtasylum.spacedout.core.PenType
 import com.thoughtasylum.spacedout.core.Presets
+import com.thoughtasylum.spacedout.core.ShapeKind
 import com.thoughtasylum.spacedout.core.Style
 import com.thoughtasylum.spacedout.core.Tool
 import com.thoughtasylum.spacedout.core.Units
@@ -22,7 +23,7 @@ import java.util.Locale
 
 enum class Edge { LEFT, RIGHT, TOP, BOTTOM; val vertical: Boolean get() = this == LEFT || this == RIGHT }
 
-enum class Open { PEN, ERASER, SETTINGS, EXPORT }
+enum class Open { PEN, ERASER, SETTINGS, EXPORT, IMAGE, STICKER, SHAPES }
 
 class MoreEntry(val icon: Ic, val name: String, val run: () -> Unit)
 
@@ -133,6 +134,13 @@ class ToolbarView(ctx: Context, private val canvas: CanvasView, private val pref
             Item("Redo", { if (canvas.doc.canRedo) Ic("ic_redo_svg", R.drawable.ic_redo) else Ic("ic_redo_un_clickable_svg", R.drawable.ic_redo_disabled) }) { canvas.redo(); refresh() },
         ),
         listOf(
+            Item("Sticker", { Ic(null, R.drawable.ic_sticker) }) { c -> onOpen?.invoke(Open.STICKER, c) },
+            Item("Image", { Ic(null, R.drawable.ic_image) }) { c -> onOpen?.invoke(Open.IMAGE, c) },
+            Item("Shapes", { Ic(null, R.drawable.ic_shapes) }, hint = true, on = { canvas.tool == Tool.SHAPE }) { c ->
+                if (canvas.tool == Tool.SHAPE) onOpen?.invoke(Open.SHAPES, c) else pick(Tool.SHAPE)
+            },
+        ),
+        listOf(
             Item("Fit", { Ic("ic_full_screen_svg", R.drawable.ic_fit) }) { canvas.fitAll() },
             Item("Export", { Ic("ic_export_svg", R.drawable.ic_export) }, hint = true) { c -> onOpen?.invoke(Open.EXPORT, c) },
         ),
@@ -150,6 +158,9 @@ class ToolbarView(ctx: Context, private val canvas: CanvasView, private val pref
         else { active = i; prefs.activeSlot = i; canvas.style = slots[i]; pick(Tool.PEN) }
     }
 
+    /** Chooses [k] (from the shapes popup) and switches to the shape tool. */
+    fun setShape(k: ShapeKind) { prefs.shape = k; prefs.shapeCategory = k.category; canvas.shape = k; pick(Tool.SHAPE) }
+
     private fun pick(t: Tool) { canvas.tool = t; refresh() }
 
     /** Applies the stored tool settings to the canvas (call once after creating the canvas). */
@@ -157,6 +168,7 @@ class ToolbarView(ctx: Context, private val canvas: CanvasView, private val pref
         canvas.eraserMode = prefs.eraserMode
         canvas.eraserRadius = Units.mm(Presets.ERASER_MM[prefs.eraserIndex])
         canvas.style = slots[active]
+        canvas.shape = prefs.shape
         canvas.tool = Tool.PEN
         refresh()
     }

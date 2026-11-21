@@ -4,6 +4,8 @@ import android.content.Context
 import com.thoughtasylum.spacedout.core.EraserMode
 import com.thoughtasylum.spacedout.core.PenType
 import com.thoughtasylum.spacedout.core.Presets
+import com.thoughtasylum.spacedout.core.ShapeCategory
+import com.thoughtasylum.spacedout.core.ShapeKind
 import com.thoughtasylum.spacedout.core.Style
 
 /** Toolbar and tool settings that survive restarts. */
@@ -13,6 +15,18 @@ class Prefs(ctx: Context) {
     var lastPath: String?
         get() = sp.getString("lastPath", null)
         set(v) = sp.edit().putString("lastPath", v).apply()
+    var imageDir: String?
+        get() = sp.getString("imageDir", null)
+        set(v) = sp.edit().putString("imageDir", v).apply()
+    var stickerPack: String?
+        get() = sp.getString("stickerPack", null)
+        set(v) = sp.edit().putString("stickerPack", v).apply()
+    var shape: ShapeKind
+        get() = ShapeKind.entries.firstOrNull { it.name == sp.getString("shape", null) } ?: ShapeKind.RECTANGLE
+        set(v) = sp.edit().putString("shape", v.name).apply()
+    var shapeCategory: ShapeCategory
+        get() = ShapeCategory.entries.getOrElse(sp.getInt("shapeCategory", 0)) { ShapeCategory.BASIC }
+        set(v) = sp.edit().putInt("shapeCategory", v.ordinal).apply()
     var edge: Edge
         get() = Edge.entries.getOrElse(sp.getInt("edge", 0)) { Edge.LEFT }
         set(v) = sp.edit().putInt("edge", v.ordinal).apply()

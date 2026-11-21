@@ -208,4 +208,41 @@ class CanvasFileTest {
             strokes.zip(loaded).forEach { (expected, actual) -> assertSameStroke(expected, actual) }
         }
     }
+
+    @Test
+    fun imageRoundTrips() {
+        val file = newFile()
+        val png = byteArrayOf(9, 8, 7, 6)
+        val img = Stroke(2L, Style(PenType.FINELINER, 0f, Ink.BLACK),
+            floatArrayOf(0f, 0f, 0f, 4f, 0f, 0f, 4f, 2f, 0f, 0f, 2f, 0f), png)
+        CanvasFile.open(file).use { it.apply(Change(emptyList(), listOf(stroke(1L), img))) }
+        CanvasFile.open(file).use { c ->
+            val loaded = c.loadStrokes()
+            assertNull(loaded[0].image)
+            assertArrayEquals(png, loaded[1].image)
+            assertArrayEquals(img.points, loaded[1].points, 0f)
+        }
+    }
+
+    @Test
+    fun version1FileMigratesToCurrent() {
+        val file = newFile()
+        SQLiteDatabase.openOrCreateDatabase(file, null).apply {
+            execSQL("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            execSQL("CREATE TABLE items(id INTEGER PRIMARY KEY, kind INTEGER NOT NULL, pen INTEGER NOT NULL, " +
+                "width REAL NOT NULL, gray INTEGER NOT NULL, points BLOB NOT NULL)")
+            execSQL("CREATE TABLE thumb(id INTEGER PRIMARY KEY CHECK (id = 0), png BLOB NOT NULL)")
+            execSQL("INSERT INTO items VALUES (1, 0, 0, 2.0, 0, ?)", arrayOf<Any>(PointCodec.encode(points3)))
+            version = 1
+            close()
+        }
+        CanvasFile.open(file).use { c ->
+            val loaded = c.loadStrokes()
+            assertEquals(1, loaded.size)
+            assertNull(loaded[0].image)
+            c.apply(Change(emptyList(), listOf(Stroke(2L, Style(PenType.FINELINER, 0f, 0), points3.copyOf(), byteArrayOf(1)))))
+            assertEquals(2, c.loadStrokes().size)
+        }
+        SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { assertEquals(CanvasFile.FORMAT_VERSION, it.version) }
+    }
 }

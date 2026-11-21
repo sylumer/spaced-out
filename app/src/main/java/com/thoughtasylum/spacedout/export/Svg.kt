@@ -22,11 +22,26 @@ object Svg {
         sb.append("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"").append(mm(w)).append("\" height=\"").append(mm(h))
             .append("\" viewBox=\"0 0 ").append(n(w)).append(' ').append(n(h)).append("\">\n")
         sb.append("<rect width=\"").append(n(w)).append("\" height=\"").append(n(h)).append("\" fill=\"white\"/>\n")
-        val ordered = strokes.filter { it.style.pen == PenType.HIGHLIGHTER }.sortedBy { it.id } +
-            strokes.filter { it.style.pen != PenType.HIGHLIGHTER }.sortedBy { it.id }
+        for (s in strokes.filter { it.isImage }.sortedBy { it.id }) image(sb, s, area)
+        val vec = strokes.filter { !it.isImage }
+        val ordered = vec.filter { it.style.pen == PenType.HIGHLIGHTER }.sortedBy { it.id } +
+            vec.filter { it.style.pen != PenType.HIGHLIGHTER }.sortedBy { it.id }
         for (s in ordered) if (s.size > 0) stroke(sb, s, area)
         sb.append("</svg>\n")
         return sb.toString()
+    }
+
+    /** Maps the PNG's (0,0), (w,0), (0,h) onto the image's TL, TR, BL corners. */
+    private fun image(sb: StringBuilder, s: Stroke, a: Box) {
+        val png = s.image ?: return
+        val bb = java.nio.ByteBuffer.wrap(png, 16, 8) // PNG IHDR width, height (big-endian)
+        val pw = bb.getInt().toFloat(); val ph = bb.getInt().toFloat()
+        val tx = s.x(0) - a.minX; val ty = s.y(0) - a.minY
+        sb.append("<image width=\"").append(n(pw)).append("\" height=\"").append(n(ph))
+            .append("\" href=\"data:image/png;base64,").append(java.util.Base64.getEncoder().encodeToString(png))
+            .append("\" transform=\"matrix(").append(n((s.x(1) - s.x(0)) / pw)).append(' ').append(n((s.y(1) - s.y(0)) / pw))
+            .append(' ').append(n((s.x(3) - s.x(0)) / ph)).append(' ').append(n((s.y(3) - s.y(0)) / ph))
+            .append(' ').append(n(tx)).append(' ').append(n(ty)).append(")\"/>\n")
     }
 
     private fun stroke(sb: StringBuilder, s: Stroke, a: Box) {
