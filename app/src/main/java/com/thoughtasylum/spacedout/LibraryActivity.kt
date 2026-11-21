@@ -303,8 +303,11 @@ class LibraryActivity : Activity() {
     // ---- actions -------------------------------------------------------------------------------
 
     private fun newCanvas() {
-        val name = "Canvas " + SimpleDateFormat("yyyy-MM-dd HHmmss", Locale.US).format(Date())
-        open(File(cur, "$name.${CanvasFile.EXTENSION}"))
+        val def = "Canvas " + SimpleDateFormat("yyyy-MM-dd HHmmss", Locale.US).format(Date())
+        askName("New canvas", def) { n ->
+            val f = File(cur, "$n.${CanvasFile.EXTENSION}")
+            badName(n) ?: if (f.exists()) "That name already exists" else { open(f); null }
+        }
     }
 
     private fun badName(n: String) = when {
@@ -423,7 +426,7 @@ class LibraryActivity : Activity() {
     /** Name prompt; [check] returns an error message (card stays open) or null on success. */
     private fun askName(title: String, initial: String, check: (String) -> String?) {
         val input = EditText(this).apply {
-            setText(initial); selectAll(); isSingleLine = true
+            setText(initial); isSingleLine = true; setSelectAllOnFocus(true)
             setTextSize(TypedValue.COMPLEX_UNIT_PX, d(32).toFloat()); setTextColor(Color.BLACK)
         }
         cardImpl(title, input, "OK") {
