@@ -809,12 +809,13 @@ class CanvasView(context: Context, val doc: Document) : View(context) {
         val moved = originals.map { transformed(it, doc.nextId(), dragMatrix) }
         drag = Drag.NONE
         hidden.clear(); extra.clear()
-        val noOp = dragMatrix.isIdentity
-        if (noOp) { select(selection); return }
-        doc.apply(Change(originals, moved))
-        selection = moved.map { it.id }
+        if (!dragMatrix.isIdentity) {
+            doc.apply(Change(originals, moved))
+            selection = moved.map { it.id }
+        }
         val r = Rect(dragDirty).apply { union(selectionScreenRect()) }
-        updateRegion(r, moved.any { it.isImage })
+        // Drag frames leave ghosts only a full refresh clears (even a drag that ends where it started).
+        updateRegion(r, flash = lastDragRender != 0L)
         onSelectionChanged?.invoke(selectionScreenRect())
     }
 
