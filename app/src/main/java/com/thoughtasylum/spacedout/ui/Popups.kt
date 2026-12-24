@@ -289,8 +289,6 @@ class PenPopup(private val ctx: Context, private val tb: ToolbarView) {
 
 // ---------------------------------------------------------------- eraser popup
 
-private val ERASER_ICONS = listOf("ic_regular_eraser_size1_svg", "ic_regular_eraser_size2_svg", "ic_regular_eraser_size3_svg", "ic_regular_eraser_size_svg")
-
 class EraserPopup(private val ctx: Context, private val tb: ToolbarView) {
     private val card = Card(ctx)
     val cards: List<Card> = listOf(card)
@@ -314,36 +312,30 @@ class EraserPopup(private val ctx: Context, private val tb: ToolbarView) {
         card.addView(r, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(ctx.ui(40f), ctx.ui(30f), ctx.ui(40f), ctx.ui(16f)) })
         for (i in Presets.ERASER_MM.indices) {
             card.rule(true)
-            card.addView(Preview(ctx, i, i == idx, ERASER_ICONS[i]).apply { setOnClickListener { tb.setEraser(mode, i); fill() } },
+            card.addView(Preview(ctx, i, i == idx).apply { setOnClickListener { tb.setEraser(mode, i); fill() } },
                 LinearLayout.LayoutParams(MATCH, ctx.ui(120f)).apply { leftMargin = ctx.ui(50f); rightMargin = ctx.ui(50f) })
         }
         card.addView(View(ctx), LinearLayout.LayoutParams(1, ctx.ui(30f)))
     }
 
-    /** Outlined, tapered stroke whose thickness follows the eraser size. */
-    private class Preview(ctx: Context, private val i: Int, private val on: Boolean, name: String) : View(ctx) {
-        private val native = if (NativeIcons.has(ctx, name)) NativeIcons.get(ctx, name, R.drawable.ic_eraser) else null
+    /** Outlined, tapered stroke, thicker for each eraser size. NOTE's own size icons look alike, so they aren't used. */
+    private class Preview(ctx: Context, private val i: Int, private val on: Boolean) : View(ctx) {
         private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.BLACK }
         init { isClickable = true }
         override fun onDraw(c: Canvas) {
             val u = context.u(1f); val w = width.toFloat(); val h = height.toFloat()
-            if (native != null) {
-                drawFit(native, c, w / 2, h / 2, h - 16 * u)
-                if (on) { p.strokeWidth = 4 * u; c.drawRoundRect(RectF(2 * u, 2 * u, w - 2 * u, h - 2 * u), 10 * u, 10 * u, p) }
-                return
-            }
-            val maxT = (6 + i * 9) * u; val n = 40
-            val top = Path(); val bot = Path()
+            val maxT = (10 + i * 18) * u; val n = 40
+            val outline = Path()
             val pts = (0..n).map { k ->
                 val t = k / n.toFloat()
                 val cy = h / 2 + sin(t * 2 * PI).toFloat() * h * 0.12f
                 val th = maxOf(1f, maxT * Math.pow(sin(t * PI), 0.6).toFloat())
                 Triple(12 * u + t * (w - 24 * u), cy - th / 2, cy + th / 2)
             }
-            pts.forEachIndexed { k, q -> if (k == 0) top.moveTo(q.first, q.second) else top.lineTo(q.first, q.second) }
-            pts.asReversed().forEach { bot.lineTo(it.first, it.third) }
-            top.addPath(bot); top.close()
-            p.strokeWidth = 2 * u; c.drawPath(top, p)
+            pts.forEachIndexed { k, q -> if (k == 0) outline.moveTo(q.first, q.second) else outline.lineTo(q.first, q.second) }
+            pts.asReversed().forEach { outline.lineTo(it.first, it.third) }
+            outline.close()
+            p.strokeWidth = 2 * u; c.drawPath(outline, p)
             if (on) { p.strokeWidth = 4 * u; c.drawRoundRect(RectF(2 * u, 2 * u, w - 2 * u, h - 2 * u), 10 * u, 10 * u, p) }
         }
     }
