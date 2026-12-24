@@ -2,7 +2,7 @@
 
 The library is the list you see when you open Spaced Out. It shows the canvases and folders in your Document folder.
 
-![The library, showing two folders and three canvases, with buttons along the top.](images/library.png)
+![The library, showing two folders and five canvases, with buttons along the top.](images/library.png)
 
 - **To open a canvas or folder,** tap it.
 - **To go back to the last canvas you used,** tap the black button at the top left.
@@ -18,6 +18,8 @@ The library shows only folders and canvases. Your other documents are still ther
 ## Rename, duplicate, move and delete
 
 Press and hold a canvas or folder to select it. A black bar appears at the top, and you can tap others to select them too.
+
+![The library with one canvas ticked. The black bar has Cancel, Rename, Duplicate, Move, Delete and Select All.](images/selection-bar.png)
 
 | | |
 |--|-------|

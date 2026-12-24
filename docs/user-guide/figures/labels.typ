@@ -33,12 +33,13 @@
     (1369, [Shapes], [Tap again to choose a shape]),
     (1513, [Fit], [Zoom to show the whole canvas]),
     (1635, [Export], [Save as PNG, PDF or SVG]),
-    (1779, [Settings], [Toolbar position, version and licences]),
+    (1779, [Settings], [Toolbar position, Fit, version and licences]),
   )),
   bottom-bar: (1654, 130, ()),
   zoom: (1654, 1075, ()),
   collapsed: (1654, 1075, ()),
-  library: (1654, 913, ()),
+  library: (1654, 1139, ()),
+  selection-bar: (1654, 625, ()),
   selection: (1120, 980, (
     (70, [Buttons], [Duplicate, copy, cut and delete]),
     (229, [Resize or turn], [Corners resize, and the circle turns]),
@@ -57,10 +58,11 @@
     (435, [Area], [How much to save]),
     (563, [Export], [Saves the file]),
   )),
-  settings-panel: (870, 1018, (
-    (262, [Toolbar position], [Any edge]),
-    (427, [Version], [Quote this if you report a problem]),
-    (921, [Licences], [The full texts]),
+  settings-panel: (870, 1270, (
+    (273, [Toolbar position], [Any edge]),
+    (440, [Fit], [Beside the toolbar, or the whole screen]),
+    (677, [Version], [Quote this if you report a problem]),
+    (1173, [Licences], [The full texts]),
   )),
   eraser-panel: (870, 960, (
     (225, [How it erases], [Part of a line, or all of it]),

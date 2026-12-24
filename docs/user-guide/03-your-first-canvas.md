@@ -25,7 +25,7 @@ You can zoom from 5% to 800%. Here's one canvas at 100%, and again at 41%, where
 
 > **Finger not doing anything?** Spaced Out ignores touches while the pen is close to the screen and for a moment afterwards, so that your hand doesn't move the canvas. Lift the pen away and try again.
 
-After Fit, ink at the very edge can be behind the toolbar. [Hide the toolbar](#hiding-the-toolbar) or zoom out once to see it.
+Fit keeps your canvas clear of the toolbar. If you'd rather it used the whole screen, you can [change that in Settings](#how-fit-works).
 
 ## Undo and redo
 

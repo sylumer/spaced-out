@@ -67,7 +67,7 @@
   }))
 ]
 #block(below: 16pt, text(size: 25pt, weight: "bold")[Contents])
-#show outline.entry.where(level: 1): set block(above: 1.25em)
+#show outline.entry.where(level: 1): set block(above: 1.1em)
 #show outline.entry.where(level: 1): set text(weight: "bold")
 #show outline.entry.where(level: 1): it => {
   let n = query(heading.where(level: 1)).position(h => h.location() == it.element.location()) + 1
