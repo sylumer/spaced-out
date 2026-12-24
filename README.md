@@ -78,7 +78,7 @@ Run the unit tests:
 
 Release builds are signed when a properties file containing `storeFile`, `storePassword`, `keyAlias` and `keyPassword` is found at `../keystores/spaced-out-release.properties`, or at the path in the `SPACEDOUT_SIGNING` environment variable.
 
-`scripts/release.sh` tests, builds and checks a signed release, and writes the APK, its checksum and the release notes to `dist/`. It publishes nothing.
+`scripts/release.sh` tests, builds and checks a signed release, and writes the APK, its checksum, the user guide and the release notes to `dist/`. It needs `pandoc` and `typst` for the guide. It publishes nothing.
 
 ## Credits
 

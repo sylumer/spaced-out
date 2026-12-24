@@ -1,5 +1,6 @@
 #!/bin/bash
-# Test, build and check a signed release of the committed version. Writes to dist/; publishes nothing.
+# Test, build and check a signed release of the committed version, with its user guide. Writes to dist/; publishes nothing.
+# The guide needs pandoc and typst (brew install pandoc typst), and a Mac for the fonts.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -43,6 +44,7 @@ done
 rm dist/files.txt
 
 cp "$apk" dist/Spaced-Out.apk
+docs/build-guide.sh > /dev/null
 (cd dist && shasum -a 256 Spaced-Out.apk > Spaced-Out.apk.sha256)
 echo "Spaced Out $version ($code) is in dist/. To publish, once tagged v$version and pushed:"
-echo "  gh release create v$version dist/Spaced-Out.apk dist/Spaced-Out.apk.sha256 --title 'Spaced Out $version' --notes-file dist/notes.md"
+echo "  gh release create v$version dist/Spaced-Out.apk dist/Spaced-Out.apk.sha256 dist/Spaced-Out-Guide.pdf --title 'Spaced Out $version' --notes-file dist/notes.md"
