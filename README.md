@@ -32,9 +32,11 @@ It has no internet permission and collects nothing.
 
 ## Install
 
-1. On the Manta, enable **Settings → Security & Privacy → Sideloading**.
+Full instructions, including how to set up adb: https://spacedout.thoughtasylum.com/install/
+
+1. On the Manta, enable **Settings → Security & Privacy → Sideloading**, then connect it to your computer by USB.
 2. Download [`Spaced-Out.apk`](https://github.com/sylumer/spaced-out/releases/latest/download/Spaced-Out.apk), or build it (see [Building](#building)).
-3. Install it over USB:
+3. Install it with [Android Sideloader](https://github.com/ryan-andrew/android_sideloader), a free app that needs no setup or commands. Or use [adb](https://developer.android.com/tools/releases/platform-tools):
 
    ```sh
    adb install -r Spaced-Out.apk
@@ -42,7 +44,7 @@ It has no internet permission and collects nothing.
 
 4. On first launch, tap **Allow file access**. This stores canvases in your Document folder. Without it, canvases live inside the app and are lost when you uninstall it.
 
-**Updating:** install the new APK over the top with `adb install -r`. Never uninstall first. The version you have is shown in the toolbar's Settings.
+**Updating:** install the new APK over the top, the same way. Canvases and settings are kept. Never uninstall first. The app has no internet permission, so it can't tell you about new versions: watch this repository's releases on GitHub. The version you have is shown in the toolbar's Settings.
 
 ## Files
 
