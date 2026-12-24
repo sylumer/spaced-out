@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only. Copyright (C) 2026 Stephen Millard. Additional terms apply: see LINEAGE-AND-ATTRIBUTION.md.
 package com.thoughtasylum.spacedout
 
 import android.app.Activity
@@ -34,6 +35,7 @@ import com.thoughtasylum.spacedout.ui.ImagePickerPopup
 import com.thoughtasylum.spacedout.ui.StickerPopup
 import com.thoughtasylum.spacedout.ui.ExportPopup
 import com.thoughtasylum.spacedout.ui.LassoBar
+import com.thoughtasylum.spacedout.ui.LicencesPopup
 import com.thoughtasylum.spacedout.ui.MorePopup
 import com.thoughtasylum.spacedout.ui.Open
 import com.thoughtasylum.spacedout.ui.PasteBar
@@ -110,7 +112,7 @@ class CanvasActivity : Activity() {
                     }.cards
                 }
                 Open.SHAPES -> ShapesPopup(this, prefs) { toolbar.setShape(it); modal.close() }.cards
-                Open.SETTINGS -> SettingsPopup(this, prefs.edge) { e -> prefs.edge = e; modal.close(); relayout() }.cards
+                Open.SETTINGS -> SettingsPopup(this, prefs.edge, { modal.show(anchor, prefs.edge, LicencesPopup(this, modal.height).cards) }) { e -> prefs.edge = e; modal.close(); relayout() }.cards
             }
             modal.show(anchor, prefs.edge, cards)
         }

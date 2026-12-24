@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only. Copyright (C) 2026 Stephen Millard. Additional terms apply: see LINEAGE-AND-ATTRIBUTION.md.
 package com.thoughtasylum.spacedout.ui
 
 import android.content.Context
@@ -15,6 +16,7 @@ import android.os.Environment
 import android.os.Handler
 import java.io.File
 import android.os.Looper
+import android.text.StaticLayout
 import android.util.TypedValue
 import android.widget.Toast
 import com.thoughtasylum.spacedout.export.ExportArea
@@ -615,7 +617,7 @@ class ShapesPopup(private val ctx: Context, private val prefs: Prefs, private va
 
 // ---------------------------------------------------------------- settings / more
 
-class SettingsPopup(ctx: Context, current: Edge, onPick: (Edge) -> Unit) {
+class SettingsPopup(ctx: Context, current: Edge, onLicences: () -> Unit, onPick: (Edge) -> Unit) {
     private val card = Card(ctx)
     val cards: List<Card> = listOf(card)
     init {
@@ -630,6 +632,69 @@ class SettingsPopup(ctx: Context, current: Edge, onPick: (Edge) -> Unit) {
             r.addView(t, LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = ctx.ui(6f); rightMargin = ctx.ui(6f) })
         }
         card.addView(r, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(ctx.ui(40f), 0, ctx.ui(40f), ctx.ui(40f)) })
+
+        card.rule(true)
+        val version = ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName
+        card.heading("Spaced Out $version")
+        // No links: the app has no internet permission, so the address is there to read.
+        card.addView(ctx.label(ABOUT, 26f, false).apply { setLineSpacing(ctx.u(10f), 1f) },
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { leftMargin = ctx.ui(50f); rightMargin = ctx.ui(50f); bottomMargin = ctx.ui(30f) })
+        card.addView(ctx.label("Licences", 28f).apply {
+            gravity = Gravity.CENTER; background = ctx.box(false)
+            setPadding(0, ctx.ui(24f), 0, ctx.ui(24f)); setOnClickListener { onLicences() }
+        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(ctx.ui(46f), 0, ctx.ui(46f), ctx.ui(40f)) })
+    }
+
+    private companion object {
+        const val ABOUT = "Copyright \u00a9 2026 Stephen Millard\nspacedout.thoughtasylum.com\n\n" +
+            "Free software under the GNU AGPL v3, with additional attribution terms. It comes with no warranty. " +
+            "Source code:\ngithub.com/sylumer/spaced-out\n\n" +
+            "An independent project, not affiliated with or endorsed by Ratta or Supernote."
+    }
+}
+
+/** The bundled licence texts, one page at a time (e-ink: no scrolling). [heightPx] is the room for the whole card. */
+class LicencesPopup(ctx: Context, heightPx: Int) {
+    private val card = Card(ctx, 1200f)
+    val cards: List<Card> = listOf(card)
+    internal val text = ctx.label("", 24f, false).apply { setLineSpacing(ctx.u(8f), 1f) }
+    internal val count = ctx.label("", 28f, false).apply { gravity = Gravity.CENTER }
+    private val textW = card.widthPx - 2 * ctx.ui(60f)
+    private val textH = (heightPx - ctx.ui(107f + 40f + 110f + 40f)).coerceIn(ctx.ui(200f), ctx.ui(1500f))
+    private val all: String = listOf("NOTICE", "LINEAGE-AND-ATTRIBUTION.md", "THIRD-PARTY-NOTICES.md", "LICENSE")
+        .joinToString("\n\n\n") { f -> ctx.assets.open("licences/$f").bufferedReader().use { it.readText().trim('\n') } }
+        .replace(Regex("(?<=[^\\n]{60})\\n(?=[A-Za-z(\"])"), " ") // the files are hard-wrapped; rejoin long lines so they fit the card
+    /** Character offsets where each page starts, then the end of the text. */
+    private val breaks: List<Int>
+    internal val pages get() = breaks.size - 1
+    private var page = 0
+
+    init {
+        card.title("Licences")
+        val l = StaticLayout.Builder.obtain(all, 0, all.length, text.paint, textW)
+            .setLineSpacing(ctx.u(8f), 1f).setIncludePad(false).build()
+        breaks = buildList {
+            add(0)
+            var top = 0
+            for (i in 0 until l.lineCount) if (l.getLineBottom(i) - top > textH) { add(l.getLineStart(i)); top = l.getLineTop(i) }
+            add(all.length)
+        }
+        card.addView(text, LinearLayout.LayoutParams(textW, textH).apply { setMargins(ctx.ui(60f), ctx.ui(40f), ctx.ui(60f), 0) })
+        val s = ctx.ui(90f)
+        val nav = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        nav.addView(smallIcon(ctx, Ic(null, R.drawable.ic_lib_prev)) { show(page - 1) }, LinearLayout.LayoutParams(s, s))
+        nav.addView(count, LinearLayout.LayoutParams(ctx.ui(200f), WRAP))
+        nav.addView(smallIcon(ctx, Ic(null, R.drawable.ic_lib_next)) { show(page + 1) }, LinearLayout.LayoutParams(s, s))
+        card.addView(nav, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = ctx.ui(10f); bottomMargin = ctx.ui(10f) })
+        show(0)
+    }
+
+    internal fun pageText(p: Int) = all.substring(breaks[p], breaks[p + 1])
+
+    internal fun show(p: Int) {
+        page = p.coerceIn(0, pages - 1)
+        text.text = pageText(page).removeSuffix("\n") // a trailing line end would lay out as an extra blank line
+        count.text = "${page + 1} / $pages"
     }
 }
 

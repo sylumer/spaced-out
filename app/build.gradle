@@ -3,10 +3,19 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
+// The licence texts shown in Settings > About, copied from the repo root into the APK's assets.
+def notices = tasks.register('copyNotices', Copy) {
+    from(rootDir) { include 'LICENSE', 'NOTICE', 'LINEAGE-AND-ATTRIBUTION.md', 'THIRD-PARTY-NOTICES.md' }
+    into layout.buildDirectory.dir('generated/notices/licences')
+}
+preBuild.dependsOn notices
+
 android {
     namespace 'com.thoughtasylum.spacedout'
     compileSdk 35
     ndkVersion '27.0.12077973'
+
+    sourceSets.main.assets.srcDir layout.buildDirectory.dir('generated/notices')
 
     defaultConfig {
         applicationId 'com.thoughtasylum.spacedout'
