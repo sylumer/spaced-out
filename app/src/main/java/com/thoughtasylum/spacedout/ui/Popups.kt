@@ -102,9 +102,9 @@ private fun Card.row(items: List<View>, h: Int, w: Int = WRAP, bottom: Float = 2
     addView(r, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = ui(bottom) })
 }
 
+// Not clickable itself: a tap goes to its own listener if it has one, or else to the cell around it.
 private class Circle(ctx: Context, private val on: Boolean, private val draw: (Canvas, Float, Float, Float) -> Unit) : View(ctx) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.BLACK }
-    init { isClickable = true }
     override fun onDraw(c: Canvas) {
         val u = context.u(1f); val cx = width / 2f; val cy = height / 2f; val r = minOf(width, height) / 2f
         draw(c, cx, cy, r - 12 * u)
