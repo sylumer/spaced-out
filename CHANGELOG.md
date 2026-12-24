@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Infinite canvas: write anywhere.
 - One-finger pan, pinch to zoom, zoom buttons and Fit.
 - Three pen slots: fineliner, ballpoint, fountain, marker and highlighter, in four greys and sizes in mm.
+- Straight lines: draw one roughly, hold the pen still for a second, then move its end. It can snap level or upright.
 - Partial and whole-stroke eraser.
 - Lasso to move, resize, rotate, duplicate, copy, cut, delete and paste.
 - Undo and redo.

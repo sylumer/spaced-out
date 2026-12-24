@@ -19,6 +19,7 @@ import com.thoughtasylum.spacedout.core.Ink
 import com.thoughtasylum.spacedout.core.PenType
 import com.thoughtasylum.spacedout.core.Pens
 import com.thoughtasylum.spacedout.core.ShapeKind
+import com.thoughtasylum.spacedout.core.StraightLine
 import com.thoughtasylum.spacedout.core.Stroke
 import com.thoughtasylum.spacedout.core.outline
 import com.thoughtasylum.spacedout.core.Style
@@ -63,13 +64,18 @@ class CanvasView(context: Context, val doc: Document) : View(context) {
     /** True while a popup or the activity being in the background means the pen must not ink. */
     var enginePaused = false
         set(v) { if (field != v) { field = v; syncEngine() } }
-    private val engineInking get() = engine != null && tool == Tool.PEN && !enginePaused
+    private val engineInking get() = engine != null && tool == Tool.PEN && !enginePaused && !straightening
+
+    /** Hold the pen still at the end of a roughly straight stroke to straighten it. */
+    var smartLine = true
+    /** Straightened lines snap level or upright. */
+    var snapLine = true
 
     /** Pushes the current pen, zoom and no-draw areas to the engine. Cheap; call on any change. */
     fun syncEngine() {
         val e = engine ?: return
         if (live != null) { engineDirty = true; return } // never change the engine mid-stroke
-        val writable = tool == Tool.PEN && !enginePaused && isAttachedToWindow
+        val writable = tool == Tool.PEN && !enginePaused && !straightening && isAttachedToWindow
         val state = if (!writable) "off" else {
             val toPanel = PanelCoordinates.fromView(this)
             val areas = exclusions.map { r -> RectF(r).also { toPanel.mapRect(it) }.let { f -> Rect().also { f.roundOut(it) } } }
@@ -276,7 +282,7 @@ class CanvasView(context: Context, val doc: Document) : View(context) {
 
     private fun closeSession() { session?.close(); session = null }
 
-    override fun onDetachedFromWindow() { closeSession(); engine?.release(); engineState = null; super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() { removeCallbacks(holdStill); closeSession(); engine?.release(); engineState = null; super.onDetachedFromWindow() }
 
     override fun onAttachedToWindow() { super.onAttachedToWindow(); post { syncEngine() } }
 
@@ -398,20 +404,24 @@ class CanvasView(context: Context, val doc: Document) : View(context) {
         if (tool == Tool.ERASER || e.getToolType(0) == MotionEvent.TOOL_TYPE_ERASER) return eraser(e)
         if (tool == Tool.LASSO) return lasso(e)
         if (tool == Tool.SHAPE) return shape(e)
+        if (straightening && e.actionMasked != MotionEvent.ACTION_DOWN) return straighten(e)
         val c = canvas ?: return false
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                if (straightening) endStraighten()
                 live = ArrayList(256)
                 lastX = e.x; lastY = e.y; lastW = liveWidth(e.pressure)
                 pending.setEmpty()
                 add(c, e.x, e.y, e.pressure)
+                startHold(e.x, e.y)
             }
             MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
                 if (live == null) return true
                 for (h in 0 until e.historySize) add(c, e.getHistoricalX(h), e.getHistoricalY(h), e.getHistoricalPressure(h))
                 add(c, e.x, e.y, e.pressure)
+                if (Math.hypot((e.x - holdX).toDouble(), (e.y - holdY).toDouble()) > HOLD_SLOP) startHold(e.x, e.y)
             }
-            MotionEvent.ACTION_CANCEL -> { live = null; renderAll(); invalidate(); return true }
+            MotionEvent.ACTION_CANCEL -> { live = null; removeCallbacks(holdStill); renderAll(); invalidate(); return true }
         }
         if (!engineInking) flushLive() else pending.setEmpty()
         if (e.actionMasked == MotionEvent.ACTION_UP) commitLive()
@@ -450,6 +460,7 @@ class CanvasView(context: Context, val doc: Document) : View(context) {
     private fun commitLive() {
         val pts = live ?: return
         live = null
+        removeCallbacks(holdStill)
         val stroke = Stroke(doc.nextId(), style, pts.toFloatArray())
         Log.d(TAG, "stroke ${stroke.id}: ${stroke.size} points")
         doc.apply(Change(emptyList(), listOf(stroke)))
@@ -464,8 +475,71 @@ class CanvasView(context: Context, val doc: Document) : View(context) {
         if (engineDirty) { engineDirty = false; syncEngine() }
     }
 
+    // ---- Straight lines ---------------------------------------------------------------------
+
+    private var straightening = false
+    private var holdX = 0f; private var holdY = 0f
+    private var lineX = 0f; private var lineY = 0f // fixed end, in world units
+    private var linePressure = 0f
+    private var lineMoved = false
+    private val holdStill = Runnable { straightenLive() }
+
+    /** (Re)starts the wait for the pen to rest at view point (x, y). */
+    private fun startHold(x: Float, y: Float) {
+        holdX = x; holdY = y
+        removeCallbacks(holdStill)
+        if (smartLine) postDelayed(holdStill, HOLD_MS)
+    }
+
+    /** The pen has rested: swaps the live stroke for a straight line if it was nearly one. The end then follows the pen. */
+    private fun straightenLive() {
+        val pts = live ?: return
+        if (!StraightLine.isRough(pts, viewport.scale)) return
+        val rough = Stroke(-1L, style, pts.toFloatArray())
+        lineX = pts[0]; lineY = pts[1]
+        linePressure = pts.filterIndexed { i, _ -> i % 3 == 2 }.average().toFloat()
+        live = null; pending.setEmpty()
+        straightening = true; lineMoved = false
+        shapeDirty = screenRect(rough.bounds)
+        syncEngine() // stops the engine inking, so the pen can move the end of the line
+        showLine(lastX, lastY)
+    }
+
+    private fun straighten(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_MOVE -> {
+                // Until it clearly moves, the end stays where the pen rested.
+                if (!lineMoved && Math.hypot((e.x - holdX).toDouble(), (e.y - holdY).toDouble()) <= HOLD_SLOP) return true
+                lineMoved = true
+                val now = System.currentTimeMillis()
+                if (now - lastDragRender >= DRAG_FRAME_MS) showLine(e.x, e.y)
+            }
+            MotionEvent.ACTION_UP -> {
+                if (lineMoved) showLine(e.x, e.y)
+                val line = extra.single()
+                extra.clear()
+                doc.apply(Change(emptyList(), listOf(Stroke(doc.nextId(), line.style, line.points))))
+                updateRegion(Rect(shapeDirty), flash = lineMoved) // dragging leaves ghosts only a full refresh clears
+                endStraighten()
+            }
+            MotionEvent.ACTION_CANCEL -> { endStraighten(); renderAll(); invalidate() }
+        }
+        return true
+    }
+
+    /** Draws the line ending at view point (x, y), over the rough stroke or the line's last position. */
+    private fun showLine(x: Float, y: Float) {
+        lastDragRender = System.currentTimeMillis()
+        var end = viewport.toWorldX(x) to viewport.toWorldY(y)
+        if (snapLine) end = StraightLine.snap(lineX, lineY, end.first, end.second)
+        extra.clear(); extra += Stroke(-1L, style, StraightLine.points(lineX, lineY, end.first, end.second, linePressure))
+        showShape()
+    }
+
+    private fun endStraighten() { straightening = false; extra.clear(); engineDirty = false; syncEngine() }
+
     private fun finger(e: MotionEvent): Boolean {
-        if (live != null || erasing || shaping || lassoPts != null || drag != Drag.NONE) return true
+        if (live != null || straightening || erasing || shaping || lassoPts != null || drag != Drag.NONE) return true
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 // A missed HOVER_EXIT must not lock fingers out forever, so hovering expires too.
@@ -850,6 +924,8 @@ class CanvasView(context: Context, val doc: Document) : View(context) {
         private const val HANDLE = 44f
         private const val BOX_PAD = 10f
         private const val DRAG_FRAME_MS = 60
+        private const val HOLD_MS = 1000L // as NOTE
+        private const val HOLD_SLOP = 12.0 // 1 mm: a resting hand still trembles
         private const val TAP_PATH = 24f
         private const val RETRY_MS = 40L
         private const val FULL_REFRESH_DELAY_MS = 150L

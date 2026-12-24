@@ -26,6 +26,7 @@ import com.thoughtasylum.spacedout.core.Viewport
 import com.thoughtasylum.spacedout.store.CanvasFile
 import com.thoughtasylum.spacedout.ui.BottomBar
 import com.thoughtasylum.spacedout.ui.CanvasView
+import com.thoughtasylum.spacedout.ui.Card
 import com.thoughtasylum.spacedout.ui.Edge
 import com.thoughtasylum.spacedout.ui.EraserPopup
 import com.thoughtasylum.spacedout.render.findPacks
@@ -40,6 +41,7 @@ import com.thoughtasylum.spacedout.ui.MorePopup
 import com.thoughtasylum.spacedout.ui.Open
 import com.thoughtasylum.spacedout.ui.PasteBar
 import com.thoughtasylum.spacedout.ui.PenPopup
+import com.thoughtasylum.spacedout.ui.PenPrefsPopup
 import com.thoughtasylum.spacedout.ui.PopupLayer
 import com.thoughtasylum.spacedout.ink.PenEngine
 import com.thoughtasylum.spacedout.ui.Prefs
@@ -99,9 +101,12 @@ class CanvasActivity : Activity() {
         toolbar.onCollapse = { toggleCollapsed() }
         toolbar.onFiles = { showFiles() }
         bottom.onNameTap { showFiles() }
+        fun pens(anchor: View): List<Card> = PenPopup(this, toolbar) {
+            modal.show(anchor, prefs.edge, PenPrefsPopup(this, toolbar) { modal.show(anchor, prefs.edge, pens(anchor)) }.cards)
+        }.cards
         toolbar.onOpen = { k, anchor ->
             val cards = when (k) {
-                Open.PEN -> PenPopup(this, toolbar).cards
+                Open.PEN -> pens(anchor)
                 Open.ERASER -> EraserPopup(this, toolbar).cards
                 Open.EXPORT -> ExportPopup(this, view, prefs, File(path).nameWithoutExtension) { modal.close() }.cards
                 Open.IMAGE -> imagePicker().cards

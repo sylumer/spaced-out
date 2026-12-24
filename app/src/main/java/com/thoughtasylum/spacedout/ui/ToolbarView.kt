@@ -170,6 +170,8 @@ class ToolbarView(ctx: Context, private val canvas: CanvasView, private val pref
         canvas.eraserRadius = Units.mm(Presets.ERASER_MM[prefs.eraserIndex])
         canvas.style = slots[active]
         canvas.shape = prefs.shape
+        canvas.smartLine = prefs.smartLine
+        canvas.snapLine = prefs.snapLine
         canvas.tool = Tool.PEN
         refresh()
     }
@@ -185,6 +187,13 @@ class ToolbarView(ctx: Context, private val canvas: CanvasView, private val pref
         prefs.eraserMode = mode; prefs.eraserIndex = index
         canvas.eraserMode = mode
         canvas.eraserRadius = Units.mm(Presets.ERASER_MM[index])
+    }
+
+    val smartLine: Boolean get() = canvas.smartLine
+    val snapLine: Boolean get() = canvas.snapLine
+    fun setLines(smart: Boolean, snap: Boolean) {
+        prefs.smartLine = smart; prefs.snapLine = snap
+        canvas.smartLine = smart; canvas.snapLine = snap
     }
 
     fun refresh() {

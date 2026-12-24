@@ -11,6 +11,7 @@ Website and user guide: https://spacedout.thoughtasylum.com
 - Write anywhere on an endless canvas.
 - Pan with one finger, pinch to zoom, use the zoom buttons, or tap Fit.
 - Three pen slots, each choosing from fineliner, ballpoint, fountain, marker or highlighter, in four greys and sizes in millimetres.
+- Straight lines: draw one roughly and hold the pen still for a second. It can snap level or upright.
 - Partial and whole-stroke eraser.
 - Lasso to move, resize, rotate, duplicate, copy, cut, delete and paste.
 - Shapes: basic shapes, arrows and flowchart symbols, placed by dragging with the pen.

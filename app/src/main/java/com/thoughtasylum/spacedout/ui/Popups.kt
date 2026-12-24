@@ -86,8 +86,13 @@ private fun Card.rule(dotted: Boolean) {
     addView(Rule(context, dotted), LinearLayout.LayoutParams(MATCH, ui(3f)).apply { leftMargin = m; rightMargin = m; topMargin = ui(if (dotted) 14f else 0f); bottomMargin = ui(if (dotted) 14f else 0f) })
 }
 
-private fun Card.title(s: String) {
-    addView(context.label(s, 34f).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(MATCH, ui(104f)))
+/** [button]: an icon at one end of the title, with its description and action. */
+private fun Card.title(s: String, button: Ic? = null, side: Int = Gravity.END, about: String = "", onButton: () -> Unit = {}) {
+    val f = FrameLayout(context)
+    f.addView(context.label(s, 34f).apply { gravity = Gravity.CENTER }, FrameLayout.LayoutParams(MATCH, MATCH))
+    if (button != null) f.addView(smallIcon(context, button, onButton).apply { iconSize = 48f; contentDescription = about },
+        FrameLayout.LayoutParams(ui(128f), MATCH, side))
+    addView(f, LinearLayout.LayoutParams(MATCH, ui(104f)))
     rule(false)
 }
 
@@ -204,7 +209,7 @@ class PopupLayer(ctx: Context) : FrameLayout(ctx) {
 
 // ---------------------------------------------------------------- pen popup
 
-class PenPopup(private val ctx: Context, private val tb: ToolbarView) {
+class PenPopup(private val ctx: Context, private val tb: ToolbarView, private val onPrefs: () -> Unit = {}) {
     private val slot = tb.active
     private val top = Card(ctx)
     private val bottom = Card(ctx)
@@ -220,13 +225,7 @@ class PenPopup(private val ctx: Context, private val tb: ToolbarView) {
         val set = { n: com.thoughtasylum.spacedout.core.Style -> tb.updateSlot(slot, n); fill() }
         val circle = ctx.ui(100f)
 
-        top.title("Pens")
-        (top.getChildAt(0) as TextView).apply {
-            val d = Ic("ic_perference_set_svg", R.drawable.ic_settings).drawable(ctx)
-            val k = ctx.ui(48f); d.setBounds(0, 0, k, k)
-            setCompoundDrawables(null, null, d, null)
-            setPadding(ctx.ui(48f) + ctx.ui(40f), 0, ctx.ui(40f), 0)
-        }
+        top.title("Pens", Ic("ic_perference_set_svg", R.drawable.ic_settings), about = "Pen preferences", onButton = onPrefs)
         top.heading(names[s.pen.id])
         top.row(PenType.entries.map { t ->
             Circle(ctx, t == s.pen, iconDraw(ctx, penIc(t))).apply { setOnClickListener { set(s.copy(pen = t)) } }
@@ -283,6 +282,50 @@ class PenPopup(private val ctx: Context, private val tb: ToolbarView) {
             }
             c.drawPath(path, p)
             if (gray > 0xF0) { p.color = Color.LTGRAY; p.strokeWidth = context.u(1f); c.drawPath(path, p); p.color = Color.rgb(gray, gray, gray) }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- pen preferences
+
+/** Switches for how the pens behave, opened from the Pens panel. */
+class PenPrefsPopup(private val ctx: Context, private val tb: ToolbarView, private val onBack: () -> Unit) {
+    private val card = Card(ctx, 760f)
+    val cards: List<Card> = listOf(card)
+    init { fill() }
+
+    private fun fill() {
+        card.removeAllViews()
+        card.title("Pen Preferences", Ic(null, R.drawable.ic_lib_back), Gravity.START, "Back to Pens", onBack)
+        val smart = tb.smartLine; val snap = tb.snapLine
+        toggle("Straighten lines", smart, true) { tb.setLines(!smart, snap); fill() }
+        card.addView(ctx.label("Draw a line, then hold the pen still for a second. Keep holding to move its end.", 26f, false).apply { setLineSpacing(ctx.u(10f), 1f) },
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { leftMargin = ctx.ui(50f); rightMargin = ctx.ui(50f); bottomMargin = ctx.ui(24f) })
+        if (smart) { card.rule(true); toggle("Snap level and upright", snap, false) { tb.setLines(true, !snap); fill() } }
+        card.addView(View(ctx), LinearLayout.LayoutParams(1, ctx.ui(16f)))
+    }
+
+    private fun toggle(name: String, on: Boolean, bold: Boolean, tap: () -> Unit) {
+        val r = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(ctx.ui(50f), 0, ctx.ui(50f), 0); setOnClickListener { tap() }
+        }
+        r.addView(ctx.label(name, 30f, bold), LinearLayout.LayoutParams(0, WRAP, 1f))
+        r.addView(ctx.label(if (on) "ON" else "OFF", 28f, false), LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = ctx.ui(16f) })
+        r.addView(Switch(ctx, on), LinearLayout.LayoutParams(ctx.ui(104f), ctx.ui(54f)))
+        card.addView(r, LinearLayout.LayoutParams(MATCH, ctx.ui(110f)))
+    }
+
+    /** Black with the knob to the right when on, outlined with the knob to the left when off. */
+    private class Switch(ctx: Context, private val on: Boolean) : View(ctx) {
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
+        override fun onDraw(c: Canvas) {
+            val s = context.u(3f); val r = height / 2f
+            p.style = if (on) Paint.Style.FILL else Paint.Style.STROKE; p.strokeWidth = s
+            c.drawRoundRect(s, s, width - s, height - s, r, r, p)
+            p.style = Paint.Style.FILL; p.color = if (on) Color.WHITE else Color.BLACK
+            c.drawCircle(if (on) width - r else r, r, r - 4 * s, p)
+            p.color = Color.BLACK
         }
     }
 }
