@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Troubleshooting
+    url: https://spacedout.thoughtasylum.com/guide/troubleshooting/
+    about: Fixes for common problems. Worth a look before you report a bug.
+  - name: Problems installing
+    url: https://spacedout.thoughtasylum.com/install/#if-it-doesnt-work
+    about: What the messages mean, and what to do about them.
+  - name: Report a security problem privately
+    url: https://github.com/sylumer/spaced-out/security/advisories/new
+    about: Please don't use a public issue for this.

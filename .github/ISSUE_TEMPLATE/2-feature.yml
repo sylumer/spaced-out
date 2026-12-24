@@ -1,0 +1,22 @@
+name: Suggest a feature
+description: Something you'd like Spaced Out to do, or do better.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Suggestions are welcome and read, but this is a hobby project, so not every one will be built. Issues are
+        public, so **leave out anything private**.
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to do?
+      description: The task you want to get done, and how you do it today, if you do.
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How might it work?
+      description: >-
+        If Supernote's own Note app does it, say how. Leave blank if you have nothing particular in mind.

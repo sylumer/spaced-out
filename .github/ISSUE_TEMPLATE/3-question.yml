@@ -1,0 +1,25 @@
+name: Ask a question
+description: How to do something in Spaced Out, or how something works.
+labels: [question]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The [user guide](https://spacedout.thoughtasylum.com/guide/) may already have the answer. Issues are public, so
+        **leave out anything private**.
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: What you're trying to do, and where you got stuck.
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What you've tried or read
+  - type: input
+    id: version
+    attributes:
+      label: Spaced Out version
+      description: If it matters. Open a canvas and tap Settings in the toolbar.

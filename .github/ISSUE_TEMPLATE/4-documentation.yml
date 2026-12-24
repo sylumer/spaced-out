@@ -1,0 +1,19 @@
+name: Report a problem with the guide or website
+description: Something in the user guide or on the website is wrong, missing, out of date or hard to follow.
+labels: [documentation]
+body:
+  - type: input
+    id: page
+    attributes:
+      label: Page
+      description: The page's title or address. For the PDF, give the page number.
+      placeholder: https://spacedout.thoughtasylum.com/guide/lasso/
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What's wrong, missing or unclear
+      description: What the page says, and what you found instead, or where you got stuck.
+    validations:
+      required: true

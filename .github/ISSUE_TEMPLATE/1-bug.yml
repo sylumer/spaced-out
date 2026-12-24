@@ -1,0 +1,59 @@
+name: Report a bug
+description: Something in Spaced Out doesn't work, or works wrongly.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. Issues are public, so **leave out anything private**, including in
+        canvases, exports and screenshots.
+
+        Please report it here and not to Ratta or Supernote, who have nothing to do with Spaced Out.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you expected, and what you got instead. Include the text of any message.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      description: The steps, one per line. Say so if it only happens sometimes.
+      placeholder: |
+        1. Open a canvas and tap…
+        2. Draw…
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Spaced Out version
+      description: Open a canvas and tap Settings in the toolbar. If you can't install it, give the version you downloaded.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Supernote model
+      description: Only the Manta has been tested. Reports from other models are useful, but may not lead to a fix.
+      placeholder: Manta
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware version
+      description: On the Supernote, open Settings, then About.
+      placeholder: Chauvet.E103.2610191001
+    validations:
+      required: true
+  - type: textarea
+    id: extras
+    attributes:
+      label: Screenshots or anything else
+      description: >-
+        If it's about installing, say which way you did it, and on what kind of computer. If one canvas causes the
+        problem, a small made-up one that shows it helps a lot. GitHub doesn't accept .spaced files, so put it in a ZIP.
