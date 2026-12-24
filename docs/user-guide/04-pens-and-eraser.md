@@ -45,6 +45,20 @@ Sizes are true to life at 100% zoom. Ink is part of the canvas, so it grows and 
 
 Choose white, light grey, dark grey or black. White covers other ink, so you can use it to write on top of something dark.
 
+## Straight lines
+
+Draw a line, then **hold the pen still for a second** without lifting it. The line straightens. Keep the pen down and move it if you want to change where the line ends, then lift.
+
+![Two rough lines, each with the straight line it becomes. The second is nearly level, so it becomes exactly level.](images/straight-lines.png)
+
+If the line is within 3 degrees of level or upright, it snaps to it. This works with all five pens, and the line keeps the pen's size and shade. Undo removes it in one step.
+
+Curves and very short lines are left as you drew them, so a pause in your writing doesn't change it.
+
+To turn either of these off, open the Pens panel and tap the icon at its top right. The arrow takes you back.
+
+![The Pen Preferences panel, with switches for straightening lines and for snapping.](images/pen-preferences-panel.png)
+
 ## The eraser
 
 Tap the eraser, then rub over what you want to remove with the pen. When you've finished, tap a pen to go back to writing.
@@ -55,10 +69,6 @@ To change how it erases, tap the eraser again while it's in use.
 
 The four sizes go from smallest at the top to largest at the bottom. The eraser stays the same size on the screen at any zoom, so zoom in for fine work, or out to clear a big area quickly.
 
-```{=typst}
-#pagebreak()
-```
-
 ### Partial or whole stroke
 
 **Partial** erases only what you touch, and leaves the rest of the line. **Whole stroke** erases all of any line you touch. A stroke is everything you draw between putting the pen down and lifting it, so the dot on an "i" is a stroke of its own. This is the same sweep through "side", made with each:
@@ -67,4 +77,4 @@ The four sizes go from smallest at the top to largest at the bottom. The eraser 
 
 > **Rubbed out too much?** Tap Undo. Each sweep of the eraser is one step, however much it removed.
 
-The eraser doesn't affect images. To remove one, circle it with the lasso and delete it.
+The eraser doesn't affect images. To remove one, circle it with the [lasso](#the-lasso) and delete it.

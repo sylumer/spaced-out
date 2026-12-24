@@ -22,10 +22,9 @@
 #set par(leading: 0.68em, spacing: 1.05em)
 #set list(indent: 2pt, body-indent: 7pt, spacing: 0.85em, marker: [•])
 #set enum(indent: 2pt, body-indent: 7pt, spacing: 0.85em)
-#show link: underline.with(offset: 2.5pt, stroke: 0.6pt)
-#show raw: set text(font: "Menlo", size: 0.86em)
+#show raw: set text(font: "Menlo", size: 1.1em)
+#show raw.where(block: true): it => block(width: 100%, stroke: 0.8pt, radius: 4pt, inset: 8pt, above: 10pt, below: 12pt, it)
 
-#counter(heading).update($first$ - 1)
 #show heading.where(level: 1): it => {
   pagebreak(weak: true)
   counter(heading).step()
@@ -52,6 +51,31 @@
 // Block quotes are tips.
 #set quote(block: true)
 #show quote.where(block: true): it => block(width: 100%, stroke: 1.5pt, radius: 5pt, inset: 11pt, above: 15pt, below: 15pt, breakable: false, it.body)
+
+// Cover, then contents.
+#page(margin: 0pt, footer: none)[
+  #place(bottom + center, dy: -40 * px, image("images/cover.png", width: 1540 * px))
+  #place(top, block(width: 100%, fill: white, inset: (x: 133 * px, top: 150 * px, bottom: 60 * px), {
+    set par(spacing: 12pt)
+    text(size: 44pt, weight: "bold")[Spaced Out]
+    parbreak()
+    text(size: 17pt)[User guide]
+    parbreak()
+    text(font: "Helvetica Neue", size: 9.5pt)[Version $version$ for the Supernote Manta]
+    parbreak()
+    line(length: 100%, stroke: 2pt)
+  }))
+]
+#block(below: 16pt, text(size: 25pt, weight: "bold")[Contents])
+#show outline.entry.where(level: 1): set block(above: 1.25em)
+#show outline.entry.where(level: 1): set text(weight: "bold")
+#show outline.entry.where(level: 1): it => {
+  let n = query(heading.where(level: 1)).position(h => h.location() == it.element.location()) + 1
+  link(it.element.location(), it.indented(box(width: 14pt)[#n], it.inner()))
+}
+#set outline.entry(fill: box(width: 1fr, repeat(text(weight: "regular")[.], gap: 3pt)))
+#outline(title: none, depth: 2, indent: 21pt)
+#show link: underline.with(offset: 2.5pt, stroke: 0.6pt)
 
 #let horizontalrule = line(length: 100%, stroke: 0.8pt)
 
