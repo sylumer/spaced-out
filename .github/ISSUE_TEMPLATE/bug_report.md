@@ -11,7 +11,7 @@ e.g. Supernote Manta
 Settings → About
 
 **App version**
-e.g. 0.1.0 (from the APK you installed)
+e.g. 0.1.0 (shown in the toolbar's Settings)
 
 **Steps to reproduce**
 1.

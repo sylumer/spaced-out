@@ -21,3 +21,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Insert images (PNG, JPEG, WebP) from the device, converted to greyscale.
 - Insert stickers from Supernote sticker packs (`.snstk`) in the EXPORT folder.
 - Shapes tool: basic shapes, arrows and flowchart symbols, placed by dragging with the pen.
+- About section in Settings, with the version and the licences.

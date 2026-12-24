@@ -2,7 +2,9 @@
 
 An infinite canvas for the Supernote Manta.
 
-Pre-release — not yet published.
+An early version (pre-1.0): expect rough edges and changes. Keep copies of canvases you care about.
+
+Website and user guide: https://spacedout.thoughtasylum.com
 
 ## What it does
 
@@ -11,6 +13,9 @@ Pre-release — not yet published.
 - Three pen slots, each choosing from fineliner, ballpoint, fountain, marker or highlighter, in four greys and sizes in millimetres.
 - Partial and whole-stroke eraser.
 - Lasso to move, resize, rotate, duplicate, copy, cut, delete and paste.
+- Shapes: basic shapes, arrows and flowchart symbols, placed by dragging with the pen.
+- Images (PNG, JPEG, WebP), converted to greyscale.
+- Stickers from Supernote sticker packs (`.snstk`).
 - Undo and redo.
 - Toolbar on any edge, collapsible, in portrait and landscape.
 - Files-style library in your Document folder, with folders, rename, duplicate, move and delete.
@@ -21,21 +26,23 @@ Pre-release — not yet published.
 
 Spaced Out follows the look of Supernote's own apps. On Supernote devices it uses the system's icons and its built-in handwriting engine for live ink, and falls back to its own rendering elsewhere.
 
+It is only tested on the Manta. Other Supernote models are untested.
+
 It has no internet permission and collects nothing.
 
 ## Install
 
 1. On the Manta, enable **Settings → Security & Privacy → Sideloading**.
-2. Download `spaced-out-vX.Y.Z.apk` from the Releases page (once published), or build it (see [Building](#building)).
+2. Download [`Spaced-Out.apk`](https://github.com/sylumer/spaced-out/releases/latest/download/Spaced-Out.apk), or build it (see [Building](#building)).
 3. Install it over USB:
 
    ```sh
-   adb install -r spaced-out-vX.Y.Z.apk
+   adb install -r Spaced-Out.apk
    ```
 
 4. On first launch, tap **Allow file access**. This stores canvases in your Document folder. Without it, canvases live inside the app and are lost when you uninstall it.
 
-**Updating:** install the new APK over the top with `adb install -r`. Never uninstall first.
+**Updating:** install the new APK over the top with `adb install -r`. Never uninstall first. The version you have is shown in the toolbar's Settings.
 
 ## Files
 
@@ -68,7 +75,7 @@ Run the unit tests:
 
 Release builds are signed when a properties file containing `storeFile`, `storePassword`, `keyAlias` and `keyPassword` is found at `../keystores/spaced-out-release.properties`, or at the path in the `SPACEDOUT_SIGNING` environment variable.
 
-The Release workflow builds and publishes a signed APK when a `v*` tag is pushed. It uses these repository secrets: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`.
+`scripts/release.sh` tests, builds and checks a signed release, and writes the APK, its checksum and the release notes to `dist/`. It publishes nothing.
 
 ## Credits
 
@@ -83,5 +90,6 @@ The app talks to undocumented system services on the device, which firmware upda
 
 ## Licence
 
-Spaced Out is released under the MIT Licence. See [LICENSE](LICENSE).
-</content>
+Spaced Out is free software, licensed under the [GNU Affero General Public License v3.0](LICENSE), with additional project lineage and attribution requirements ([LINEAGE-AND-ATTRIBUTION.md](LINEAGE-AND-ATTRIBUTION.md)). Derivative distributions must preserve the project's provenance and identify their upstream origins. See [NOTICE](NOTICE), [LINEAGE.md](LINEAGE.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+
+Bundled components keep their own licences: see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
