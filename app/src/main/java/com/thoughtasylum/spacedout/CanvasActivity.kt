@@ -117,7 +117,7 @@ class CanvasActivity : Activity() {
                     }.cards
                 }
                 Open.SHAPES -> ShapesPopup(this, prefs) { toolbar.setShape(it); modal.close() }.cards
-                Open.SETTINGS -> SettingsPopup(this, prefs.edge, { modal.show(anchor, prefs.edge, LicencesPopup(this, modal.height).cards) }) { e -> prefs.edge = e; modal.close(); relayout() }.cards
+                Open.SETTINGS -> SettingsPopup(this, prefs, { modal.show(anchor, prefs.edge, LicencesPopup(this, modal.height).cards) }) { e -> prefs.edge = e; modal.close(); relayout() }.cards
             }
             modal.show(anchor, prefs.edge, cards)
         }

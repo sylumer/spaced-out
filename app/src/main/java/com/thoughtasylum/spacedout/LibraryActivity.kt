@@ -211,7 +211,7 @@ class LibraryActivity : Activity() {
             bar.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                 addView(img(ic, 56, c))
-                addView(tv(label, 26, false, c))
+                addView(tv(label, 26, false, c).apply { gravity = Gravity.CENTER })
                 if (on) setOnClickListener { act() }
             }, LinearLayout.LayoutParams(0, -2, w))
         }
@@ -258,7 +258,7 @@ class LibraryActivity : Activity() {
         inner.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(tv(f.name, 32, true).apply { isSingleLine = true; ellipsize = TextUtils.TruncateAt.MIDDLE })
-            addView(tv(if (f.isDirectory) "Total ${count(f)} items" else dateFmt.format(Date(f.lastModified())), 27),
+            addView(tv(if (f.isDirectory) count(f).let { "Total $it ${if (it == 1) "item" else "items"}" } else dateFmt.format(Date(f.lastModified())), 27),
                 LinearLayout.LayoutParams(-2, -2).apply { topMargin = d(8) })
         }, LinearLayout.LayoutParams(0, -2, 1f))
         return LinearLayout(this).apply {
@@ -458,7 +458,7 @@ class LibraryActivity : Activity() {
         val BACK = Ic(null, R.drawable.ic_lib_back)
         val FOLDER = Ic(null, R.drawable.ic_lib_folder)
         val RENAME = Ic("ic_rename_svg", R.drawable.ic_lib_rename)
-        val DUP = Ic("ic_copy_page_svg", R.drawable.ic_duplicate)
+        val DUP = Ic(null, R.drawable.ic_duplicate) // tinting NOTE's icon fills it in solid
         val MOVE = Ic("ic_move_page_svg", R.drawable.ic_lib_move)
         val DELETE = Ic("ic_delete_page_svg", R.drawable.ic_delete)
         val SQUARE = Ic(null, R.drawable.ic_lib_square)

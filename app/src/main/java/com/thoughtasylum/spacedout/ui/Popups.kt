@@ -298,35 +298,36 @@ class PenPrefsPopup(private val ctx: Context, private val tb: ToolbarView, priva
         card.removeAllViews()
         card.title("Pen Preferences", Ic(null, R.drawable.ic_lib_back), Gravity.START, "Back to Pens", onBack)
         val smart = tb.smartLine; val snap = tb.snapLine
-        toggle("Straighten lines", smart, true) { tb.setLines(!smart, snap); fill() }
+        toggle(ctx, card, "Straighten lines", smart, true) { tb.setLines(!smart, snap); fill() }
         card.addView(ctx.label("Draw a line, then hold the pen still for a second. Keep holding to move its end.", 26f, false).apply { setLineSpacing(ctx.u(10f), 1f) },
             LinearLayout.LayoutParams(MATCH, WRAP).apply { leftMargin = ctx.ui(50f); rightMargin = ctx.ui(50f); bottomMargin = ctx.ui(24f) })
-        if (smart) { card.rule(true); toggle("Snap level and upright", snap, false) { tb.setLines(true, !snap); fill() } }
+        if (smart) { card.rule(true); toggle(ctx, card, "Snap level and upright", snap, false) { tb.setLines(true, !snap); fill() } }
         card.addView(View(ctx), LinearLayout.LayoutParams(1, ctx.ui(16f)))
     }
+}
 
-    private fun toggle(name: String, on: Boolean, bold: Boolean, tap: () -> Unit) {
-        val r = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(ctx.ui(50f), 0, ctx.ui(50f), 0); setOnClickListener { tap() }
-        }
-        r.addView(ctx.label(name, 30f, bold), LinearLayout.LayoutParams(0, WRAP, 1f))
-        r.addView(ctx.label(if (on) "ON" else "OFF", 28f, false), LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = ctx.ui(16f) })
-        r.addView(Switch(ctx, on), LinearLayout.LayoutParams(ctx.ui(104f), ctx.ui(54f)))
-        card.addView(r, LinearLayout.LayoutParams(MATCH, ctx.ui(110f)))
+/** Adds a row to [card] with a name and a switch. */
+private fun toggle(ctx: Context, card: Card, name: String, on: Boolean, bold: Boolean, tap: () -> Unit) {
+    val r = LinearLayout(ctx).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        setPadding(ctx.ui(50f), 0, ctx.ui(50f), 0); setOnClickListener { tap() }
     }
+    r.addView(ctx.label(name, 30f, bold), LinearLayout.LayoutParams(0, WRAP, 1f))
+    r.addView(ctx.label(if (on) "ON" else "OFF", 28f, false), LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = ctx.ui(16f) })
+    r.addView(Switch(ctx, on), LinearLayout.LayoutParams(ctx.ui(104f), ctx.ui(54f)))
+    card.addView(r, LinearLayout.LayoutParams(MATCH, ctx.ui(110f)))
+}
 
-    /** Black with the knob to the right when on, outlined with the knob to the left when off. */
-    private class Switch(ctx: Context, private val on: Boolean) : View(ctx) {
-        private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
-        override fun onDraw(c: Canvas) {
-            val s = context.u(3f); val r = height / 2f
-            p.style = if (on) Paint.Style.FILL else Paint.Style.STROKE; p.strokeWidth = s
-            c.drawRoundRect(s, s, width - s, height - s, r, r, p)
-            p.style = Paint.Style.FILL; p.color = if (on) Color.WHITE else Color.BLACK
-            c.drawCircle(if (on) width - r else r, r, r - 4 * s, p)
-            p.color = Color.BLACK
-        }
+/** Black with the knob to the right when on, outlined with the knob to the left when off. */
+private class Switch(ctx: Context, private val on: Boolean) : View(ctx) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
+    override fun onDraw(c: Canvas) {
+        val s = context.u(3f); val r = height / 2f
+        p.style = if (on) Paint.Style.FILL else Paint.Style.STROKE; p.strokeWidth = s
+        c.drawRoundRect(s, s, width - s, height - s, r, r, p)
+        p.style = Paint.Style.FILL; p.color = if (on) Color.WHITE else Color.BLACK
+        c.drawCircle(if (on) width - r else r, r, r - 4 * s, p)
+        p.color = Color.BLACK
     }
 }
 
@@ -652,21 +653,30 @@ class ShapesPopup(private val ctx: Context, private val prefs: Prefs, private va
 
 // ---------------------------------------------------------------- settings / more
 
-class SettingsPopup(ctx: Context, current: Edge, onLicences: () -> Unit, onPick: (Edge) -> Unit) {
+class SettingsPopup(private val ctx: Context, private val prefs: Prefs, private val onLicences: () -> Unit, private val onPick: (Edge) -> Unit) {
     private val card = Card(ctx)
     val cards: List<Card> = listOf(card)
-    init {
+    init { fill() }
+
+    private fun fill() {
+        card.removeAllViews()
         card.title("Settings")
         card.heading("Toolbar position")
         val r = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
         for (e in Edge.entries) {
             val t = ctx.label(e.name.lowercase().replaceFirstChar { it.uppercase() }, 28f).apply {
-                gravity = Gravity.CENTER; background = ctx.box(e == current)
+                gravity = Gravity.CENTER; background = ctx.box(e == prefs.edge)
                 setPadding(0, ctx.ui(24f), 0, ctx.ui(24f)); setOnClickListener { onPick(e) }
             }
             r.addView(t, LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = ctx.ui(6f); rightMargin = ctx.ui(6f) })
         }
         card.addView(r, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(ctx.ui(40f), 0, ctx.ui(40f), ctx.ui(40f)) })
+
+        card.rule(true)
+        val clear = prefs.fitClear
+        toggle(ctx, card, "Fit avoids the toolbar", clear, true) { prefs.fitClear = !clear; fill() }
+        card.addView(ctx.label("When this is off, Fit uses the whole screen, and the bars can cover the edges.", 26f, false).apply { setLineSpacing(ctx.u(10f), 1f) },
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { leftMargin = ctx.ui(50f); rightMargin = ctx.ui(50f); bottomMargin = ctx.ui(30f) })
 
         card.rule(true)
         val version = ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName

@@ -247,7 +247,18 @@ class CanvasView(context: Context, val doc: Document) : View(context) {
         com.thoughtasylum.spacedout.export.ExportArea.SELECTION -> selected().let { it to com.thoughtasylum.spacedout.export.Exporter.bounds(it, 24f) }
     }
 
-    fun fitAll() = setViewport(Viewport.fit(doc.index.bounds(), width, height, FIT_MARGIN))
+    /** Shows the whole canvas, in the space the bars leave free if [clearOfBars], otherwise across the full screen. */
+    fun fitAll(clearOfBars: Boolean) {
+        val free = Rect(0, 0, width, height)
+        if (clearOfBars) for (r in exclusions) when {
+            r.width() < r.height() -> if (r.left <= 0) free.left = maxOf(free.left, r.right) else free.right = minOf(free.right, r.left)
+            r.top <= 0 -> free.top = maxOf(free.top, r.bottom)
+            else -> free.bottom = minOf(free.bottom, r.top)
+        }
+        val box = doc.index.bounds()
+        val vp = Viewport.fit(box, free.width(), free.height(), FIT_MARGIN)
+        setViewport(if (box.isEmpty) vp else vp.panBy(free.left.toFloat(), free.top.toFloat()))
+    }
 
     fun undo() { clearSelection(); if (doc.undo()) refreshLastChange() }
     fun redo() { clearSelection(); if (doc.redo()) refreshLastChange() }

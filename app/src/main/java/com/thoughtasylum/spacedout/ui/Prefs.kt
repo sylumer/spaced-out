@@ -51,6 +51,11 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("snapLine", true)
         set(v) = sp.edit().putBoolean("snapLine", v).apply()
 
+    /** Whether Fit keeps the canvas clear of the toolbar and bottom bar, rather than using the whole screen. */
+    var fitClear: Boolean
+        get() = sp.getBoolean("fitClear", true)
+        set(v) = sp.edit().putBoolean("fitClear", v).apply()
+
     var exportFormat: Int
         get() = sp.getInt("exportFormat", 0)
         set(v) = sp.edit().putInt("exportFormat", v).apply()

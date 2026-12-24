@@ -142,7 +142,7 @@ class ToolbarView(ctx: Context, private val canvas: CanvasView, private val pref
             },
         ),
         listOf(
-            Item("Fit", { Ic("ic_full_screen_svg", R.drawable.ic_fit) }) { canvas.fitAll() },
+            Item("Fit", { Ic("ic_full_screen_svg", R.drawable.ic_fit) }) { canvas.fitAll(prefs.fitClear) },
             Item("Export", { Ic("ic_export_svg", R.drawable.ic_export) }, hint = true) { c -> onOpen?.invoke(Open.EXPORT, c) },
         ),
         listOf(Item("Settings", { Ic("ic_pen_setting_svg", R.drawable.ic_settings) }, hint = true) { c -> onOpen?.invoke(Open.SETTINGS, c) }),

@@ -33,7 +33,7 @@ class AboutTest {
 
     @Test fun settingsShowsVersionAndOpensLicences() {
         var opened = false
-        val card = SettingsPopup(ctx, Edge.LEFT, { opened = true }) {}.cards.single()
+        val card = SettingsPopup(ctx, Prefs(ctx), { opened = true }) {}.cards.single()
         draw(card, "settings")
         val found = ArrayList<View>()
         val version = ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName
